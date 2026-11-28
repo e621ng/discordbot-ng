@@ -35,13 +35,13 @@ export async function setChannelName(context: Client, channelId: string, name: s
   } catch (error: Error | any) {
     if (error instanceof DiscordAPIError) {
       switch (error.code) {
-        case RESTJSONErrorCodes.MissingAccess: throw new Error(`I don't have access to <#${channelId}>.`);
-        case RESTJSONErrorCodes.UnknownChannel: throw new Error(`\`${channelId}\` is not a valid channel.`);
-        case RESTJSONErrorCodes.MissingPermissions: throw new Error(`I don't have permissions to set the name for <#${channelId}>.`);
+        case RESTJSONErrorCodes.MissingAccess: throw new Error(`I don't have access to <#${channelId}>.`, { cause: error });
+        case RESTJSONErrorCodes.UnknownChannel: throw new Error(`\`${channelId}\` is not a valid channel.`, { cause: error });
+        case RESTJSONErrorCodes.MissingPermissions: throw new Error(`I don't have permissions to set the name for <#${channelId}>.`, { cause: error });
       }
     }
 
-    if (error instanceof RateLimitError) throw new Error(`I am currently ratelimited from editing <#${channelId}>.\nTry again in ${msToHuman(error.retryAfter)}.`);
+    if (error instanceof RateLimitError) throw new Error(`I am currently ratelimited from editing <#${channelId}>.\nTry again in ${msToHuman(error.retryAfter)}.`, { cause: error });
 
     throw error;
   }
