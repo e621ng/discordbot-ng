@@ -1,6 +1,6 @@
-import { ApplicationIntegrationType, ChatInputCommandInteraction, Client, DiscordAPIError, GuildTextBasedChannel, InteractionContextType, PermissionFlagsBits, RateLimitError, RESTJSONErrorCodes, SlashCommandBuilder } from 'discord.js';
+import { ApplicationIntegrationType, ChatInputCommandInteraction, Client, InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { Database } from '../shared/Database';
-import { deferInteraction, msToHuman, SetSeverity } from '../utils';
+import { deferInteraction, setChannelName, SetSeverity } from '../utils';
 
 export default {
   name: 'rename',
@@ -35,41 +35,20 @@ export default {
         return;
       }
 
-      const channel = await client.channels.fetch(settings.general_chat_id) as GuildTextBasedChannel;
-      await channel.setName(interaction.options.getString('new-name', true), `${interaction.user.username} (${interaction.user.id}) ran '/rename'.`);
+      const newName = interaction.options.getString('new-name', true);
+      await setChannelName(client, settings.general_chat_id, newName);
 
       await interaction.editReply({
         embeds: [{
           ...SetSeverity('success'),
-          description: `Done! I've updated the general channel name to: **${channel.name}**.`,
+          description: `Done! I've updated the general channel name to: **${newName}**.`,
         }],
       });
     } catch (error: Error | any) {
-      let message = error?.message ?? 'An unexpected error occurred.';
-
-      if (error instanceof RateLimitError)
-        message = `The channel name update has been ratelimited. It will be reset in: ${msToHuman(error.retryAfter)}`;
-
-      if (error instanceof DiscordAPIError) {
-        switch (error.code) {
-          case RESTJSONErrorCodes.MissingAccess:
-            message = "I cannot see the channel you're trying to rename.";
-            break;
-
-          case RESTJSONErrorCodes.MissingPermissions:
-            message = "I don't have permission to change the channel name.";
-            break;
-
-          case RESTJSONErrorCodes.UnknownChannel:
-            message = 'I was unable to fetch the configured channel.';
-            break;
-        }
-      }
-
       await interaction.editReply({
         embeds: [{
           ...SetSeverity('error'),
-          description: message,
+          description: error.message,
         }],
       });
     }
