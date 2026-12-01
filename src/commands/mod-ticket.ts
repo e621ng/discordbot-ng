@@ -1,5 +1,5 @@
-import { ApplicationIntegrationType, ChatInputCommandInteraction, Client, InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { fetchGuildMember, openModTicketModal, SetSeverity } from '../utils';
+import { ApplicationIntegrationType, ChatInputCommandInteraction, Client, GuildMember, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { openModTicketModal, SetSeverity } from '../utils';
 
 export default {
   name: 'mod-ticket',
@@ -18,14 +18,19 @@ export default {
 
   handler: async function (client: Client, interaction: ChatInputCommandInteraction) {
     try {
-      if (!interaction.inGuild()) return;
-
-      const user = interaction.options.getUser('user', true);
-      const member = await fetchGuildMember(client, interaction.guildId, user.id);
+      const member = interaction.options.getMember('user') as GuildMember | null;
+      if (!member) throw new Error('The specified user is not a server member.');
 
       await openModTicketModal(interaction, member);
     } catch (error: Error | any) {
-      await interaction.reply({ embeds: [{ ...SetSeverity('error'), description: error.message }] });
+      await interaction.reply({
+        embeds: [{
+          ...SetSeverity('error'),
+          description: error.message
+        }],
+
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => {});
     }
   }
 };

@@ -1,4 +1,4 @@
-import { ApplicationIntegrationType, Client, InteractionContextType, PermissionFlagsBits, ContextMenuCommandBuilder, ApplicationCommandType, UserContextMenuCommandInteraction } from 'discord.js';
+import { ApplicationIntegrationType, Client, InteractionContextType, PermissionFlagsBits, ContextMenuCommandBuilder, ApplicationCommandType, UserContextMenuCommandInteraction, MessageFlags } from 'discord.js';
 import { fetchGuildMember, openModTicketModal, SetSeverity } from '../utils';
 
 export default {
@@ -16,7 +16,14 @@ export default {
       const member = await fetchGuildMember(client, interaction.guildId, interaction.targetId);
       await openModTicketModal(interaction, member);
     } catch (error: Error | any) {
-      await interaction.reply({ embeds: [{ ...SetSeverity('error'), description: error.message }] });
+      await interaction.reply({
+        embeds: [{
+          ...SetSeverity('error'),
+          description: error.message
+        }],
+
+        flags: MessageFlags.Ephemeral,
+      }).catch(() => {});
     }
   }
 };
