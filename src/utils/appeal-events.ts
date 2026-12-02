@@ -76,39 +76,24 @@ function getTitle(appeal: Appeal): string {
   if (!appeal.target) return `${humanizeCapitalization(appeal.category)} appeal from ${appeal.user}`;
 
   switch (appeal.category) {
-    case 'flag':
-      return `Flag by ${appeal.target}`;
-    default:
-      return 'Uknown appeal category';
+    case 'flag': return `Flag by: ${appeal.target}`;
+    case 'post_deletion': return `Post Deletion by: ${appeal.target}`;
+    default: return 'Unknown Appeal Category';
   }
 }
 
-function getURL(appeal: Appeal): string {
-  return `${config.E621_BASE_URL}/appeals/${appeal.id}`;
-}
-
 async function getCustomFields(appeal: Appeal, flag: PostFlag, post: E621Post): Promise<APIEmbedField[]> {
-  return [
-    {
-      name: 'Deletion Reason',
-      value: await parseMarkdownToField(flag.reason),
-      inline: true
-    }
-  ];
+  return [{ name: 'Deletion Reason', value: await parseMarkdownToField(flag.reason), inline: true }];
 }
 
 async function createEmbedFromAppeal(appeal: Appeal, flag: PostFlag, post: E621Post): Promise<EmbedBuilder> {
   return new EmbedBuilder()
     .setTitle(getTitle(appeal))
-    .setURL(await getURL(appeal))
+    .setURL(`${config.E621_BASE_URL}/appeals/${appeal.id}`)
     .setAuthor(getAuthor(appeal))
     .setColor(getColor(appeal))
     .setFields(
-      {
-        name: 'Reason',
-        value: await parseMarkdownToField(appeal.reason),
-        inline: false
-      },
+      { name: 'Reason', value: await parseMarkdownToField(appeal.reason), inline: false },
       ...getFields(appeal),
       ...(await getCustomFields(appeal, flag, post))
     )

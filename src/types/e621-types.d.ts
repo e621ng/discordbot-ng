@@ -151,7 +151,7 @@ export type Appeal = {
   accused_id: number
   target_id: number
   status: 'pending' | 'partial' | 'approved' | 'rejected'
-  category: 'flag'
+  category: 'flag' | 'post_deletion'
   reason: string
 };
 
