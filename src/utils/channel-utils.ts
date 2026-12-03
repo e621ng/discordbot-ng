@@ -4,7 +4,7 @@ import { Database } from '../shared/Database';
 export async function channelIsInStaffCategory(channel: GuildBasedChannel) {
   if (!channel.guildId || !channel.parentId) return false;
 
-  const staffCategories = await Database.getGuildArraySetting('staff_categories', channel.guildId);
+  const staffCategories = Database.getGuildArraySetting('staff_categories', channel.guildId);
 
   const parentChannel = await channel.guild.channels.fetch(channel.parentId);
 
@@ -14,7 +14,7 @@ export async function channelIsInStaffCategory(channel: GuildBasedChannel) {
 export async function channelIsSafe(channel: GuildBasedChannel) {
   if (!channel.guildId) return false;
 
-  const safeChannels = await Database.getGuildArraySetting('safe_channels', channel.guildId);
+  const safeChannels = Database.getGuildArraySetting('safe_channels', channel.guildId);
 
   return safeChannels.includes(channel.id);
 }
@@ -22,7 +22,7 @@ export async function channelIsSafe(channel: GuildBasedChannel) {
 export async function channelIgnoresLinks(channel: GuildBasedChannel) {
   if (!channel.guildId) return false;
 
-  const linkSkipChannels = await Database.getGuildArraySetting('link_skip_channels', channel.guildId);
+  const linkSkipChannels = Database.getGuildArraySetting('link_skip_channels', channel.guildId);
 
   return linkSkipChannels.includes(channel.id) || channel.parentId ? linkSkipChannels.includes(channel.parentId!) : false;
 }

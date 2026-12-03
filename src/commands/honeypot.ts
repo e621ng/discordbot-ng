@@ -22,7 +22,7 @@ async function handleHoneypotEnable(context: Client, interaction: ChatInputComma
     }],
   });
 
-  await Database.updateSettings(interaction.guildId!, 'honeypot_channel_id', interaction.channelId);
+  Database.updateSettings(interaction.guildId!, 'honeypot_channel_id', interaction.channelId);
 
   await interaction.editReply({
     embeds: [{
@@ -33,8 +33,8 @@ async function handleHoneypotEnable(context: Client, interaction: ChatInputComma
 }
 
 async function handleHoneypotDisable(context: Client, interaction: ChatInputCommandInteraction) {
-  const settings = await Database.getOrCreateSettings(interaction.guildId!);
-  if (settings.honeypot_channel_id) await Database.updateSettings(interaction.guildId!, 'honeypot_channel_id', null);
+  const settings = Database.getOrCreateSettings(interaction.guildId!);
+  if (settings.honeypot_channel_id) Database.updateSettings(interaction.guildId!, 'honeypot_channel_id', null);
 
   await interaction.editReply({
     embeds: [{

@@ -18,7 +18,7 @@ export async function ticketUpdateHandler(client: Client, update: string) {
 }
 
 async function postTicket(client: Client, data: TicketUpdate) {
-  const guildSettings = await Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
+  const guildSettings = Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
 
   if (!guildSettings || !guildSettings.tickets_channel_id) return;
 
@@ -34,13 +34,13 @@ async function postTicket(client: Client, data: TicketUpdate) {
 
   const message = await channel.send({ embeds: [embed], components: row.components.length > 0 ? [row] : [] });
 
-  await Database.putTicketOrUpdate(ticket.id, message.id);
+  Database.putTicketOrUpdate(ticket.id, message.id);
 
   sendTicketAlerts(ticket, channel);
 }
 
 async function updateTicket(client: Client, data: TicketUpdate) {
-  const guildSettings = await Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
+  const guildSettings = Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
 
   if (!guildSettings || !guildSettings.tickets_channel_id) return;
 
@@ -48,7 +48,7 @@ async function updateTicket(client: Client, data: TicketUpdate) {
 
   if (!channel || !channel.isSendable()) return;
 
-  const messageId = await Database.getTicketMessageId(data.ticket.id);
+  const messageId = Database.getTicketMessageId(data.ticket.id);
 
   if (!messageId) return postTicket(client, data);
 
@@ -205,7 +205,7 @@ async function getButtons(ticket: Ticket): Promise<ActionRowBuilder<ButtonBuilde
 }
 
 async function sendTicketAlerts(ticket: Ticket, channel: SendableChannels) {
-  const guildSettings = await Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
+  const guildSettings = Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
 
   if (!guildSettings || !guildSettings.admin_role_id) return;
 
@@ -213,7 +213,7 @@ async function sendTicketAlerts(ticket: Ticket, channel: SendableChannels) {
   const rolesToMention: string[] = [];
   let content = '';
 
-  await Database.getAllTicketPhrases((ticketPhrase: TicketPhrase) => {
+  Database.getAllTicketPhrases((ticketPhrase: TicketPhrase) => {
     const { alert, match } = shouldAlert(ticketPhrase, ticket);
     if (alert) {
       const mention = ticketPhrase.user_id == 'admin' ? `<@&${guildSettings.admin_role_id!}>` : `<@${ticketPhrase.user_id}>`;

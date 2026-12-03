@@ -90,7 +90,7 @@ export default {
 
     const expiresAt = new Date(Date.now() + duration);
 
-    await Database.putBan(idToUse, duration > 0 ? expiresAt : null, fullBan);
+    Database.putBan(idToUse, duration > 0 ? expiresAt : null, fullBan);
 
     try {
       await interaction.guild.bans.create(idToUse, {

@@ -3,7 +3,7 @@ import { Database } from '../shared/Database';
 import { CreateDefaultEmbed, createTextInput, createCheckbox, SetSeverity } from '.';
 
 export async function closeOldTickets(client: Client) {
-  for (const ticket of await Database.getAllOpenPrivateHelpTickets()) {
+  for (const ticket of Database.getAllOpenPrivateHelpTickets()) {
     try {
       const thread = await client.channels.fetch(ticket.thread_id) as ThreadChannel;
       const latestMessage = (await thread.messages.fetch({ limit: 1 })).at(0);
@@ -20,7 +20,7 @@ export async function closeOldTickets(client: Client) {
 
 export async function closeTicket(context: Client, thread: ThreadChannel, reason: string): Promise<boolean> {
   try {
-    await Database.closePrivateHelpTicket(thread.id);
+    Database.closePrivateHelpTicket(thread.id);
 
     await thread.send({
       embeds: [{
@@ -54,7 +54,7 @@ export async function closeTicket(context: Client, thread: ThreadChannel, reason
 }
 
 export async function createPrivateHelpTicketThread(client: Client, guild: Guild, creator: GuildMember | null, reason: string, customTitle: string = '', additionalMembersToAdd: string[] = []): Promise<PrivateThreadChannel | null> {
-  const settings = await Database.getOrCreateSettings(guild.id);
+  const settings = Database.getOrCreateSettings(guild.id);
 
   if (!settings.private_help_channel_id || !settings.private_help_role_id) return null;
 
@@ -67,7 +67,7 @@ export async function createPrivateHelpTicketThread(client: Client, guild: Guild
     type: ChannelType.PrivateThread
   }) as PrivateThreadChannel;
 
-  if (creator) await Database.createPrivateHelpTicket(creator.id, thread.id);
+  if (creator) Database.createPrivateHelpTicket(creator.id, thread.id);
 
   if (creator) {
     const closeButton = new ButtonBuilder()

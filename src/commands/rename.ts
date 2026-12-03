@@ -16,7 +16,7 @@ export default {
         .setDescription('The new name of the general channel.')
         .setRequired(true)),
   handler: async function (client: Client, interaction: ChatInputCommandInteraction) {
-    const settings = await Database.getOrCreateSettings(interaction.guildId!);
+    const settings = Database.getOrCreateSettings(interaction.guildId!);
     if (!settings.general_chat_id) return interaction.reply('No general chat id found.');
 
     const name = interaction.options.getString('new-name', true);

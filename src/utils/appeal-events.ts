@@ -17,7 +17,7 @@ export async function appealUpdateHandler(client: Client, update: string) {
 }
 
 async function postAppeal(client: Client, data: AppealUpdate) {
-  const guildSettings = await Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
+  const guildSettings = Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
 
   if (!guildSettings || !guildSettings.appeals_channel_id) return;
 
@@ -35,11 +35,11 @@ async function postAppeal(client: Client, data: AppealUpdate) {
 
   const message = await channel.send({ embeds: [embed], components: row.components.length > 0 ? [row] : [] });
 
-  await Database.putAppealOrUpdate(appeal.id, message.id);
+  Database.putAppealOrUpdate(appeal.id, message.id);
 }
 
 async function updateAppeal(client: Client, data: AppealUpdate) {
-  const guildSettings = await Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
+  const guildSettings = Database.getOrCreateSettings(config.DISCORD_GUILD_ID!);
 
   if (!guildSettings || !guildSettings.appeals_channel_id) return;
 
@@ -47,7 +47,7 @@ async function updateAppeal(client: Client, data: AppealUpdate) {
 
   if (!channel || !channel.isSendable()) return;
 
-  const messageId = await Database.getAppealMessageId(data.appeal.id);
+  const messageId = Database.getAppealMessageId(data.appeal.id);
 
   if (!messageId) return postAppeal(client, data);
 

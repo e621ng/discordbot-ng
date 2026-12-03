@@ -7,7 +7,7 @@ class GuildMemberAddEvent implements Event<Client, 'guildMemberAdd'> {
   event = 'guildMemberAdd' as const;
 
   async execute(context: Client<boolean>, member: GuildMember): Promise<void> {
-    const settings = await Database.getOrCreateSettings(member.guild.id);
+    const settings = Database.getOrCreateSettings(member.guild.id);
     if (!settings.new_member_channel_id) return;
 
     const channel = await member.guild.channels.fetch(settings.new_member_channel_id) as GuildTextBasedChannel;

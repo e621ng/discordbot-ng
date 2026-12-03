@@ -12,7 +12,7 @@ class EditKnowledgebaseItemModal implements Modal<Client> {
 
     try {
       const id = parseInt(idString);
-      const existing = await Database.getFromKnowledgebase(id);
+      const existing = Database.getFromKnowledgebase(id);
       if (!existing) throw new Error("A knowledgebase item with that ID doesn't exist.");
 
       const content = interaction.fields.getTextInputValue('content');
@@ -32,7 +32,7 @@ class EditKnowledgebaseItemModal implements Modal<Client> {
         ],
       });
 
-      await Database.editKnowledgebaseItem(id, content);
+      Database.editKnowledgebaseItem(id, content);
       await interaction.editReply({ content: `\`${existing.name}\` has been edited.` });
     } catch (error: Error | any) {
       await interaction.editReply({ content: error.message }).catch(() => {});

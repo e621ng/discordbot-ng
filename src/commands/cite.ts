@@ -21,7 +21,7 @@ export default {
     if (!interaction.inGuild()) return;
     await interaction.deferReply();
 
-    const item = await Database.getFromKnowledgebase(interaction.options.getInteger('name', true));
+    const item = Database.getFromKnowledgebase(interaction.options.getInteger('name', true));
     if (!item) {
       await interaction.editReply({
         embeds: [{
@@ -45,7 +45,7 @@ export default {
   autoComplete: async function (client: Client, interaction: AutocompleteInteraction) {
     if (!interaction.inGuild()) return await interaction.respond([]);
 
-    const items = await Database.getAllKnowledgebaseItems(interaction.guildId);
+    const items = Database.getAllKnowledgebaseItems(interaction.guildId);
     const value = interaction.options.getFocused();
 
     const toRespond = items.filter(i => !value ? true : i.name.includes(value));

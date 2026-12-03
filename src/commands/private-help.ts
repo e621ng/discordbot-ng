@@ -69,9 +69,9 @@ export default {
         }],
       });
 
-      await Database.updateSettings(interaction.guildId, 'private_help_channel_id', interaction.channelId);
+      Database.updateSettings(interaction.guildId, 'private_help_channel_id', interaction.channelId);
 
-      const settings = await Database.getOrCreateSettings(interaction.guildId);
+      const settings = Database.getOrCreateSettings(interaction.guildId);
       if (!settings.private_help_role_id) {
         await interaction.editReply({
           embeds: [{
