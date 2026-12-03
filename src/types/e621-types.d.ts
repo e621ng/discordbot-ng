@@ -190,6 +190,18 @@ export type PostFlag = {
   type: string
 };
 
+export type PostDeletion = {
+  id: number
+  post_id: number
+  deleter_id: number
+  undeleter_id: number | null
+  reason: string
+  is_undeleted: boolean
+  source_post_flag_id: number | null
+  created_at: string
+  undeleted_at: string | null
+};
+
 export type E621Pool = {
   id: number
   name: string
