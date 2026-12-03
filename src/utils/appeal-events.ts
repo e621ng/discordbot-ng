@@ -2,7 +2,7 @@ import { ActionRowBuilder, APIEmbedField, ButtonBuilder, ButtonStyle, Client, Di
 import { config } from '../config';
 import { Database } from '../shared/Database';
 import { Appeal, AppealUpdate, E621Post, PostFlag } from '../types';
-import { getE621Post, getE621PostFlag, PostAction, spoilerOrBlacklist } from './e621-utils';
+import { getE621Post, getE621PostDeletionFlag, getE621PostFlag, PostAction, spoilerOrBlacklist } from './e621-utils';
 import { getAuthor, getColor, getFields, parseMarkdownToField } from './event-utils';
 import { humanizeCapitalization } from './string-utils';
 
@@ -27,12 +27,11 @@ async function postAppeal(client: Client, data: AppealUpdate) {
 
   const appeal = data.appeal;
 
-  const flag = await getE621PostFlag(appeal.target_id);
-  const post = await getE621Post(flag!.post_id);
+  const { flag, post } = await getAppealTarget(appeal);
 
-  const embed = await createEmbedFromAppeal(appeal, flag!, post!);
+  const embed = await createEmbedFromAppeal(appeal, flag, post);
 
-  const row = await getButtons(appeal, flag!, post!);
+  const row = getButtons(post);
 
   const message = await channel.send({ embeds: [embed], components: row.components.length > 0 ? [row] : [] });
 
@@ -65,15 +64,35 @@ async function updateAppeal(client: Client, data: AppealUpdate) {
 
   if (!message || message.author.id != config.DISCORD_CLIENT_ID) return postAppeal(client, data);
 
-  const flag = await getE621PostFlag(data.appeal.target_id);
-  const post = await getE621Post(flag!.post_id);
+  const { flag, post } = await getAppealTarget(data.appeal);
 
-  const embed = await createEmbedFromAppeal(data.appeal, flag!, post!);
+  const embed = await createEmbedFromAppeal(data.appeal, flag, post);
   await message.edit({ embeds: [embed] });
 }
 
+async function getAppealTarget(appeal: Appeal): Promise<{ flag: PostFlag | null, post: E621Post | null }> {
+  switch (appeal.category) {
+    case 'flag': {
+      const flag = await getE621PostFlag(appeal.target_id);
+      const post = flag ? await getE621Post(flag.post_id) : null;
+      return { flag, post };
+    }
+    case 'post_deletion': {
+      const post = await getE621Post(appeal.target_id);
+      const flag = await getE621PostDeletionFlag(appeal.target_id);
+      return { flag, post };
+    }
+    default:
+      return { flag: null, post: null };
+  }
+}
+
+function getCategoryLabel(category: Appeal['category']): string {
+  return humanizeCapitalization(category.replace(/_/g, ' '));
+}
+
 function getTitle(appeal: Appeal): string {
-  if (!appeal.target) return `${humanizeCapitalization(appeal.category)} appeal from ${appeal.user}`;
+  if (!appeal.target) return `${getCategoryLabel(appeal.category)} appeal from ${appeal.user}`;
 
   switch (appeal.category) {
     case 'flag': return `Flag by: ${appeal.target}`;
@@ -82,11 +101,13 @@ function getTitle(appeal: Appeal): string {
   }
 }
 
-async function getCustomFields(appeal: Appeal, flag: PostFlag, post: E621Post): Promise<APIEmbedField[]> {
+async function getCustomFields(flag: PostFlag | null): Promise<APIEmbedField[]> {
+  if (!flag) return [];
+
   return [{ name: 'Deletion Reason', value: await parseMarkdownToField(flag.reason), inline: true }];
 }
 
-async function createEmbedFromAppeal(appeal: Appeal, flag: PostFlag, post: E621Post): Promise<EmbedBuilder> {
+async function createEmbedFromAppeal(appeal: Appeal, flag: PostFlag | null, post: E621Post | null): Promise<EmbedBuilder> {
   return new EmbedBuilder()
     .setTitle(getTitle(appeal))
     .setURL(`${config.E621_BASE_URL}/appeals/${appeal.id}`)
@@ -94,16 +115,16 @@ async function createEmbedFromAppeal(appeal: Appeal, flag: PostFlag, post: E621P
     .setColor(getColor(appeal))
     .setFields(
       { name: 'Reason', value: await parseMarkdownToField(appeal.reason), inline: false },
-      ...getFields(appeal),
-      ...(await getCustomFields(appeal, flag, post))
+      ...getFields({ ...appeal, category: getCategoryLabel(appeal.category) }),
+      ...(await getCustomFields(flag))
     )
     .setFooter({ text: `Appeal #${appeal.id}` });
 }
 
-async function getButtons(appeal: Appeal, flag: PostFlag, post: E621Post): Promise<ActionRowBuilder<ButtonBuilder>> {
+function getButtons(post: E621Post | null): ActionRowBuilder<ButtonBuilder> {
   const row = new ActionRowBuilder<ButtonBuilder>();
 
-  if (spoilerOrBlacklist(post).action != PostAction.Blacklist) {
+  if (post && spoilerOrBlacklist(post).action != PostAction.Blacklist) {
     const button = new ButtonBuilder()
       .setLabel('Open Post')
       .setStyle(ButtonStyle.Link)
