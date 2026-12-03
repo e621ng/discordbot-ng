@@ -101,6 +101,15 @@ export async function getE621PostFlag(id: number): Promise<PostFlag | null> {
   return await request(`/post_flags/${id}`) as PostFlag ?? null;
 }
 
+export async function getE621PostDeletionFlag(postId: number): Promise<PostFlag | null> {
+  const flags = (await request('/post_flags', { 'search[post_id]': postId.toString() })) as PostFlag[] | null;
+  if (!Array.isArray(flags)) return null;
+
+  return flags
+    .filter(f => f.is_deletion)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
+}
+
 export async function getE621Pool(id: string | number): Promise<E621Pool | null> {
   return (await request(`/pools/${id}`)) as E621Pool ?? null;
 }
