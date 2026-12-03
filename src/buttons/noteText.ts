@@ -16,7 +16,7 @@ class NoteTextButton implements Button<Client> {
     }
 
     const content = notes
-      .map(n => `--- Note #${n.id} by ${n.mod_id} on ${new Date(n.timestamp).toISOString()} ---\n${n.reason}`)
+      .map(n => `--- Note #${n.id} by ${n.mod_id} on ${new Date(n.timestamp).toISOString().replace(/\.\d{3}Z$/, 'Z')} ---\n${n.reason}`)
       .join('\n\n');
 
     await interaction.editReply({ files: [new AttachmentBuilder(Buffer.from(content), { name: `notes-${userId}.txt` })] });
