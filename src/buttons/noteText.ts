@@ -1,24 +1,25 @@
 import { AttachmentBuilder, ButtonInteraction, MessageFlags, Client } from 'discord.js';
-import { Database } from '../shared/Database';
 import { Button } from '../types';
+import { getSortedNotes } from '../utils';
 
 class NoteTextButton implements Button<Client> {
   id = 'note-text';
 
-  async execute(context: Client<boolean>, interaction: ButtonInteraction): Promise<void> {
+  async execute(context: Client<boolean>, interaction: ButtonInteraction, userId: string): Promise<void> {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const userId = interaction.customId.split('_')[1];
+    const notes = await getSortedNotes(userId);
 
-    const notes = (await Database.getNotes(userId)).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-    const noteTexts: string[] = [];
-
-    for (let i = 0; i < notes.length; i++) {
-      noteTexts.push(notes[i].reason);
+    if (notes.length == 0) {
+      await interaction.editReply({ content: 'No notes were found for this user.' });
+      return;
     }
 
-    const content = noteTexts.join('\n\n');
-    await interaction.editReply({ files: [new AttachmentBuilder(Buffer.from(content), { name: 'notes.txt' })] });
+    const content = notes
+      .map(n => `--- Note #${n.id} by ${n.mod_id} on ${new Date(n.timestamp).toISOString()} ---\n${n.reason}`)
+      .join('\n\n');
+
+    await interaction.editReply({ files: [new AttachmentBuilder(Buffer.from(content), { name: `notes-${userId}.txt` })] });
   }
 }
 

@@ -10,8 +10,12 @@ function getNoteText(note: Note): string {
   return `### Note by <@${note.mod_id}> (${timestamp}):\n${note.reason}`;
 }
 
+export async function getSortedNotes(userId: string): Promise<Note[]> {
+  return (await Database.getNotes(userId)).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+}
+
 export async function getNoteMessage(userId: string, page: number): Promise<MessageContent | null> {
-  const notes = (await Database.getNotes(userId)).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  const notes = await getSortedNotes(userId);
 
   page = page - 1;
 
@@ -39,7 +43,7 @@ export async function getNoteMessage(userId: string, page: number): Promise<Mess
     .setStyle(ButtonStyle.Primary);
 
   const generateText = new ButtonBuilder()
-    .setLabel('Generate text file')
+    .setLabel('Export as Text')
     .setCustomId(`note-text_${userId}`)
     .setStyle(ButtonStyle.Secondary);
 
