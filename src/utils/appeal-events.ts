@@ -1,8 +1,8 @@
 import { ActionRowBuilder, APIEmbedField, ButtonBuilder, ButtonStyle, Client, DiscordAPIError, EmbedBuilder, Message } from 'discord.js';
 import { config } from '../config';
 import { Database } from '../shared/Database';
-import { Appeal, AppealUpdate, E621Post, PostFlag } from '../types';
-import { getE621Post, getE621PostDeletionFlag, getE621PostFlag, PostAction, spoilerOrBlacklist } from './e621-utils';
+import { Appeal, AppealUpdate, E621Post } from '../types';
+import { getE621Post, getE621PostDeletion, getE621PostFlag, PostAction, spoilerOrBlacklist } from './e621-utils';
 import { getAuthor, getColor, getFields, parseMarkdownToField } from './event-utils';
 import { humanizeCapitalization } from './string-utils';
 
@@ -27,9 +27,9 @@ async function postAppeal(client: Client, data: AppealUpdate) {
 
   const appeal = data.appeal;
 
-  const { flag, post } = await getAppealTarget(appeal);
+  const { post, deletionReason } = await getAppealTarget(appeal);
 
-  const embed = await createEmbedFromAppeal(appeal, flag, post);
+  const embed = await createEmbedFromAppeal(appeal, deletionReason);
 
   const row = getButtons(post);
 
@@ -64,26 +64,29 @@ async function updateAppeal(client: Client, data: AppealUpdate) {
 
   if (!message || message.author.id != config.DISCORD_CLIENT_ID) return postAppeal(client, data);
 
-  const { flag, post } = await getAppealTarget(data.appeal);
+  const { deletionReason } = await getAppealTarget(data.appeal);
 
-  const embed = await createEmbedFromAppeal(data.appeal, flag, post);
+  const embed = await createEmbedFromAppeal(data.appeal, deletionReason);
   await message.edit({ embeds: [embed] });
 }
 
-async function getAppealTarget(appeal: Appeal): Promise<{ flag: PostFlag | null, post: E621Post | null }> {
+type AppealTarget = { post: E621Post | null, deletionReason: string | null };
+
+async function getAppealTarget(appeal: Appeal): Promise<AppealTarget> {
   switch (appeal.category) {
     case 'flag': {
       const flag = await getE621PostFlag(appeal.target_id);
       const post = flag ? await getE621Post(flag.post_id) : null;
-      return { flag, post };
+      return { post, deletionReason: flag?.reason ?? null };
     }
     case 'post_deletion': {
-      const post = await getE621Post(appeal.target_id);
-      const flag = await getE621PostDeletionFlag(appeal.target_id);
-      return { flag, post };
+      // target_id is the PostDeletion record's ID, not the post's.
+      const deletion = await getE621PostDeletion(appeal.target_id);
+      const post = deletion ? await getE621Post(deletion.post_id) : null;
+      return { post, deletionReason: deletion?.reason ?? null };
     }
     default:
-      return { flag: null, post: null };
+      return { post: null, deletionReason: null };
   }
 }
 
@@ -101,13 +104,13 @@ function getTitle(appeal: Appeal): string {
   }
 }
 
-async function getCustomFields(flag: PostFlag | null): Promise<APIEmbedField[]> {
-  if (!flag) return [];
+async function getCustomFields(deletionReason: string | null): Promise<APIEmbedField[]> {
+  if (!deletionReason) return [];
 
-  return [{ name: 'Deletion Reason', value: await parseMarkdownToField(flag.reason), inline: true }];
+  return [{ name: 'Deletion Reason', value: await parseMarkdownToField(deletionReason), inline: true }];
 }
 
-async function createEmbedFromAppeal(appeal: Appeal, flag: PostFlag | null, post: E621Post | null): Promise<EmbedBuilder> {
+async function createEmbedFromAppeal(appeal: Appeal, deletionReason: string | null): Promise<EmbedBuilder> {
   return new EmbedBuilder()
     .setTitle(getTitle(appeal))
     .setURL(`${config.E621_BASE_URL}/appeals/${appeal.id}`)
@@ -116,7 +119,7 @@ async function createEmbedFromAppeal(appeal: Appeal, flag: PostFlag | null, post
     .setFields(
       { name: 'Reason', value: await parseMarkdownToField(appeal.reason), inline: false },
       ...getFields({ ...appeal, category: getCategoryLabel(appeal.category) }),
-      ...(await getCustomFields(flag))
+      ...(await getCustomFields(deletionReason))
     )
     .setFooter({ text: `Appeal #${appeal.id}` });
 }

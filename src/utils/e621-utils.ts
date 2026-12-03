@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'fs';
 import { config } from '../config';
 import _https from 'https';
 import _http from 'http';
-import { E621Pool, E621Post, E621User, PostFlag, Record } from '../types';
+import { E621Pool, E621Post, E621User, PostDeletion, PostFlag, Record } from '../types';
 import path from 'path';
 
 const secure = config.E621_BASE_URL?.startsWith('https');
@@ -101,13 +101,8 @@ export async function getE621PostFlag(id: number): Promise<PostFlag | null> {
   return await request(`/post_flags/${id}`) as PostFlag ?? null;
 }
 
-export async function getE621PostDeletionFlag(postId: number): Promise<PostFlag | null> {
-  const flags = (await request('/post_flags', { 'search[post_id]': postId.toString() })) as PostFlag[] | null;
-  if (!Array.isArray(flags)) return null;
-
-  return flags
-    .filter(f => f.is_deletion)
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
+export async function getE621PostDeletion(id: number): Promise<PostDeletion | null> {
+  return await request(`/post_deletions/${id}`) as PostDeletion ?? null;
 }
 
 export async function getE621Pool(id: string | number): Promise<E621Pool | null> {
