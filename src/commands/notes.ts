@@ -9,7 +9,7 @@ async function handleNotesAdd(client: Client, interaction: ChatInputCommandInter
 
   const reason = interaction.options.getString('reason', true);
 
-  await Database.putNote(user.id, reason, interaction.user.id);
+  Database.putNote(user.id, reason, interaction.user.id);
 
   await logCustomEvent(interaction.guild!, {
     title: 'Note Added',
@@ -42,7 +42,7 @@ async function handleNotesEdit(client: Client, interaction: ChatInputCommandInte
 
   const noteId = interaction.options.getInteger('note', true);
 
-  const notes = await Database.getNotes(user.id);
+  const notes = Database.getNotes(user.id);
   const note = notes.find(n => n.id == noteId);
   if (!note) {
     await interaction.editReply({
@@ -57,7 +57,7 @@ async function handleNotesEdit(client: Client, interaction: ChatInputCommandInte
 
   const reason = interaction.options.getString('new-reason', true);
 
-  await Database.editNote(noteId, note.reason, reason, interaction.user.id);
+  Database.editNote(noteId, note.reason, reason, interaction.user.id);
 
   await logCustomEvent(interaction.guild!, {
     title: 'Note Edited',
@@ -112,7 +112,7 @@ async function handleNotesRemove(client: Client, interaction: ChatInputCommandIn
 
   const noteId = interaction.options.getInteger('note', true);
 
-  const notes = await Database.getNotes(user.id);
+  const notes = Database.getNotes(user.id);
   const note = notes.find(n => n.id == noteId);
   if (!note) {
     await interaction.editReply({
@@ -125,7 +125,7 @@ async function handleNotesRemove(client: Client, interaction: ChatInputCommandIn
     return;
   }
 
-  await Database.removeNote(noteId);
+  Database.removeNote(noteId);
 
   await logCustomEvent(interaction.guild!, {
     title: 'Note Removed',
@@ -238,7 +238,7 @@ export default {
     if (!idToUse) return await interaction.respond([]);
 
     const value = interaction.options.getFocused().toLowerCase();
-    const notes = await Database.getNotes(idToUse);
+    const notes = Database.getNotes(idToUse);
 
     const toRespond = notes.filter(w => !value ? true : w.reason.toLowerCase().includes(value));
     if (toRespond.length > 25) toRespond.length = 25;

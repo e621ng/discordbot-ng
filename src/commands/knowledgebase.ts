@@ -55,7 +55,7 @@ export default {
       await deferInteraction(interaction);
       const id = interaction.options.getInteger('name', true);
 
-      const item = await Database.getFromKnowledgebase(id);
+      const item = Database.getFromKnowledgebase(id);
 
       if (!item) return interaction.editReply('Knowledgebase item not found.');
 
@@ -83,13 +83,13 @@ export default {
         ]
       });
 
-      await Database.removeFromKnowledgebase(id);
+      Database.removeFromKnowledgebase(id);
 
       return interaction.editReply(`Removed knowledgebase entry \`${item.name}\`.`);
     } else if (subcommand == 'edit') {
       const id = interaction.options.getInteger('name', true);
 
-      const existingItem = await Database.getFromKnowledgebase(id);
+      const existingItem = Database.getFromKnowledgebase(id);
 
       if (!existingItem) return interaction.editReply('Knowledgebase item not found.');
 
@@ -107,7 +107,7 @@ export default {
   autoComplete: async function (client: Client, interaction: AutocompleteInteraction) {
     if (!interaction.guild) return interaction.respond([]);
 
-    const items: KnowledgebaseItem[] = await Database.getAllKnowledgebaseItems(interaction.guild.id);
+    const items: KnowledgebaseItem[] = Database.getAllKnowledgebaseItems(interaction.guild.id);
 
     const value = interaction.options.getFocused();
 

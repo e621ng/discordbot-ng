@@ -9,7 +9,7 @@ export async function checkExpiredBans(client: Client) {
 
   const date = new Date();
 
-  for (const ban of await Database.getExpiredBans(date)) {
+  for (const ban of Database.getExpiredBans(date)) {
     try {
       await guild.bans.remove(ban.user_id, 'Ban expired.');
     } catch (e) {
@@ -17,5 +17,5 @@ export async function checkExpiredBans(client: Client) {
     }
   }
 
-  await Database.pruneExpiredBans(date);
+  Database.pruneExpiredBans(date);
 }

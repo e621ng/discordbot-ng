@@ -13,12 +13,12 @@ class MessageUpdateEvent implements Event<Client, 'messageUpdate'> {
     const loggedMessage = await Database.getMessageWithRetry(newMessage.id);
 
     if (!loggedMessage) {
-      if (newMessage.inGuild()) await Database.putMessage(newMessage);
+      if (newMessage.inGuild()) Database.putMessage(newMessage);
       return;
     }
 
     if (newMessage.inGuild() && isEdited(loggedMessage, newMessage)) {
-      await Database.putMessage(newMessage);
+      Database.putMessage(newMessage);
       await logEdit(loggedMessage, newMessage);
     }
 

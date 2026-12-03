@@ -17,7 +17,7 @@ export async function banUpdateHandler(client: Client, update: string) {
 async function kickDiscordAccounts(client: Client, data: BanUpdate) {
   const guild = await client.guilds.fetch(config.DISCORD_GUILD_ID!);
 
-  const discordIds = await Database.getDiscordIds(data.ban.user_id);
+  const discordIds = Database.getDiscordIds(data.ban.user_id);
 
   for (const id of discordIds) {
     const member = await guild.members.fetch(id);
@@ -29,7 +29,7 @@ async function kickDiscordAccounts(client: Client, data: BanUpdate) {
 // async function banDiscordAccounts(data: BanUpdate) {
 //   const guild = await discordClient.guilds.fetch(config.DISCORD_GUILD_ID!);
 
-//   const discordIds = await Database.getDiscordIds(data.ban.user_id);
+//   const discordIds = Database.getDiscordIds(data.ban.user_id);
 
 //   for (const id of discordIds) {
 //     await guild.bans.create(id, {
@@ -41,7 +41,7 @@ async function kickDiscordAccounts(client: Client, data: BanUpdate) {
 // async function unbanDiscordAccounts(data: BanUpdate) {
 //   const guild = await discordClient.guilds.fetch(config.DISCORD_GUILD_ID!);
 
-//   const discordIds = await Database.getDiscordIds(data.ban.user_id);
+//   const discordIds = Database.getDiscordIds(data.ban.user_id);
 
 //   for (const id of discordIds) {
 //     await guild.bans.remove(id);

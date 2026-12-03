@@ -9,8 +9,8 @@ async function addUserMapping(interaction: ChatInputCommandInteraction) {
   const discordId = getIdFromInput(interaction.options.getString('discord-user', true));
   if (!userRegex.test(discordId)) throw new Error('The provided Discord user ID is invalid.');
 
-  const existingMappingId = await Database.getGithubFromDiscordId(discordId);
-  const existingMappingName = await Database.getDiscordIdFromGithub(githubUsername);
+  const existingMappingId = Database.getGithubFromDiscordId(discordId);
+  const existingMappingName = Database.getDiscordIdFromGithub(githubUsername);
 
   if (existingMappingId) {
     await createResponseEmbed(interaction, 'warning', 'GitHub Mapping | Add', `<@${discordId}> (${discordId}) is already mapped to \`${existingMappingId}\``);
@@ -22,7 +22,7 @@ async function addUserMapping(interaction: ChatInputCommandInteraction) {
     return;
   }
 
-  if (await Database.putGithubUserMapping(discordId, githubUsername) === 0) {
+  if (Database.putGithubUserMapping(discordId, githubUsername) === 0) {
     await createResponseEmbed(interaction, 'warning', 'GitHub Mapping | Add', "I couldn't write the link to the database.");
     return;
   }
@@ -34,7 +34,7 @@ async function removeUserMapping(interaction: ChatInputCommandInteraction) {
   const discordId = getIdFromInput(interaction.options.getString('discord-user', true));
   if (!userRegex.test(discordId)) throw new Error('The provided Discord user ID is invalid.');
 
-  if (await Database.removeGithubUserMapping(discordId) === 0) {
+  if (Database.removeGithubUserMapping(discordId) === 0) {
     await createResponseEmbed(interaction, 'warning', 'GitHub Mapping | Remove', `<@${discordId}> isn't linked to any GitHub username.`);
     return;
   }
@@ -43,7 +43,7 @@ async function removeUserMapping(interaction: ChatInputCommandInteraction) {
 }
 
 async function listUserMapping(interaction: ChatInputCommandInteraction) {
-  const allMappings = await Database.getAllGithubUserMappings();
+  const allMappings = Database.getAllGithubUserMappings();
   if (allMappings.length < 1) {
     await createResponseEmbed(interaction, 'warning', 'GitHub Mapping | List', "There aren't any linked GitHub accounts to list.");
     return;

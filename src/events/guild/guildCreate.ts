@@ -12,7 +12,7 @@ class GuildCreateEvent implements Event<Client, 'guildCreate'> {
       return;
     }
 
-    await Database.getOrCreateSettings(guild.id);
+    Database.getOrCreateSettings(guild.id);
   }
 }
 

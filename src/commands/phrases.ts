@@ -112,7 +112,7 @@ export default {
 
     const value = interaction.options.getFocused();
 
-    const phrases: TicketPhrase[] = await Database.getTicketPhrasesFor(subcommandGroup == 'admin' ? 'admin' : interaction.user.id);
+    const phrases: TicketPhrase[] = Database.getTicketPhrasesFor(subcommandGroup == 'admin' ? 'admin' : interaction.user.id);
 
     const toRespond = phrases.filter(p => !value ? true : p.phrase.includes(value));
     if (toRespond.length > 25) toRespond.length = 25;
@@ -125,9 +125,9 @@ export default {
 };
 
 async function purgePhrases(interaction: ChatInputCommandInteraction, user: User) {
-  const phrases: TicketPhrase[] = await Database.getTicketPhrasesFor(user.id);
+  const phrases: TicketPhrase[] = Database.getTicketPhrasesFor(user.id);
 
-  const count = await Database.removeAllTicketPhrasesFor(user.id);
+  const count = Database.removeAllTicketPhrasesFor(user.id);
 
   logCustomEvent(interaction.guild!, {
     title: 'Ticket Phrases Purged',
@@ -159,9 +159,9 @@ async function purgePhrases(interaction: ChatInputCommandInteraction, user: User
 async function dumpPhrases(interaction: ChatInputCommandInteraction) {
   let content = '';
 
-  const settings = await Database.getOrCreateSettings(interaction.guildId!);
+  const settings = Database.getOrCreateSettings(interaction.guildId!);
 
-  await Database.getAllTicketPhrases((phrase: TicketPhrase) => {
+  Database.getAllTicketPhrases((phrase: TicketPhrase) => {
     if (phrase.user_id == 'admin' && (!settings.admin_role_id)) return;
 
     const mention = phrase.user_id == 'admin' ? `<@&${settings.admin_role_id}>` : `<@${phrase.user_id}>`;
@@ -175,7 +175,7 @@ async function dumpPhrases(interaction: ChatInputCommandInteraction) {
 }
 
 async function addPhrase(interaction: ChatInputCommandInteraction, phrase: string, group: SubcommandGroup) {
-  await Database.putTicketPhrase(group == 'admin' ? 'admin' : interaction.user.id, phrase);
+  Database.putTicketPhrase(group == 'admin' ? 'admin' : interaction.user.id, phrase);
 
   logCustomEvent(interaction.guild!, {
     title: `${group == 'admin' ? 'Admin ' : ''}Ticket Phrase Added`,
@@ -200,11 +200,11 @@ async function addPhrase(interaction: ChatInputCommandInteraction, phrase: strin
 }
 
 async function removePhrase(interaction: ChatInputCommandInteraction, phraseId: number, group: SubcommandGroup) {
-  const phrase = await Database.getTicketPhrase(phraseId);
+  const phrase = Database.getTicketPhrase(phraseId);
 
   if (!phrase) return interaction.reply('Phrase not found');
 
-  await Database.removeTicketPhrase(phraseId);
+  Database.removeTicketPhrase(phraseId);
 
   logCustomEvent(interaction.guild!, {
     title: `${group == 'admin' ? 'Admin ' : ''}Ticket Phrase Removed`,
@@ -229,7 +229,7 @@ async function removePhrase(interaction: ChatInputCommandInteraction, phraseId: 
 }
 
 async function listPhrases(interaction: ChatInputCommandInteraction, group: SubcommandGroup) {
-  const phrases = await Database.getTicketPhrasesFor(group == 'admin' ? 'admin' : interaction.user.id);
+  const phrases = Database.getTicketPhrasesFor(group == 'admin' ? 'admin' : interaction.user.id);
 
   if (phrases.length == 0) return interaction.reply('No phrases registered');
 

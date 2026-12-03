@@ -244,7 +244,7 @@ export class Database {
     return null;
   }
 
-  static removeMessge(id: string) {
+  static removeMessage(id: string) {
     Database.db.prepare('DELETE from messages WHERE id_hash = ?').run(Encrypter.hash(id));
   }
 
