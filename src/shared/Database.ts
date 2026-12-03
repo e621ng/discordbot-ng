@@ -1,10 +1,60 @@
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import path from 'path';
-import { open, Database as SqliteDatabase } from 'sqlite';
-import sqlite3 from 'sqlite3';
+import SQLiteDB from 'better-sqlite3';
 import { AppealMessage, Ban, GithubUserMapping, GuildArraySetting, GuildSettings, KnowledgebaseItem, LoggedMessage, Note, PrivateHelpTicket, RoleButton, TicketMessage, TicketPhrase } from '../types';
 import { deserializeMessage, Message, serializeMessage, wait } from '../utils';
 import { Encrypter } from './Encrypter';
+
+type Migration = {
+  id: number;
+  name: string;
+  up: string;
+  down: string;
+};
+
+type MigrationRecord = Pick<Migration, 'id' | 'name'>;
+
+function toSqliteDate(date: Date): string {
+  return date.toISOString().replace('T', ' ').replace('Z', '');
+}
+
+function readMigrations(migrationsPath: string): Migration[] {
+  const files = readdirSync(migrationsPath, { withFileTypes: true })
+    .filter(file => file.isFile())
+    .map(file => file.name.match(/^(\d+)-(.+)\.sql$/))
+    .filter((match): match is RegExpMatchArray => match !== null)
+    .map(match => ({
+      id: Number(match[1]),
+      name: match[2],
+      filename: match[0]
+    }))
+    .sort((a, b) => a.id - b.id);
+
+  if (!files.length) {
+    throw new Error(`No migration files found in '${migrationsPath}'.`);
+  }
+
+  const seenIds = new Set<number>();
+  return files.map((file) => {
+    if (!Number.isSafeInteger(file.id) || file.id < 1 || seenIds.has(file.id)) {
+      throw new Error(`Invalid or duplicate migration id ${file.id} in '${file.filename}'.`);
+    }
+    seenIds.add(file.id);
+
+    const contents = readFileSync(path.join(migrationsPath, file.filename), 'utf-8');
+    const sections = contents.split(/^--\s*Down\s*$/im);
+    if (sections.length !== 2 || !sections[0].trim()) {
+      throw new Error(`Migration '${file.filename}' must contain an Up section and one Down marker.`);
+    }
+
+    return {
+      id: file.id,
+      name: file.name,
+      up: sections[0].trim(),
+      down: sections[1].trim()
+    };
+  });
+}
 
 export const enum PrivateHelpTicketStatus {
   OPEN = 0,
@@ -12,107 +62,143 @@ export const enum PrivateHelpTicketStatus {
 }
 
 export class Database {
-  private static db: SqliteDatabase;
+  private static db: SQLiteDB.Database;
   private static settings: Map<string, GuildSettings> = new Map();
 
-  static async open(file: string): Promise<void> {
+  static open(file: string): void {
     if (Database.db) return;
 
     console.log('Opening SQLite database');
 
-    Database.db = await open({
-      filename: file,
-      driver: sqlite3.Database
-    });
+    Database.db = new SQLiteDB(file);
 
     console.log('SQLite database opened');
 
-    await Database.ensure();
-    await Database.migrate();
+    Database.ensure();
+    Database.migrate();
   }
 
-  private static async ensure() {
+  private static ensure() {
     const schema = readFileSync(path.join(__dirname, '..', '..', 'sql', 'structure.sql'), { encoding: 'utf-8' });
-    await Database.db.exec(schema);
+    Database.db.exec(schema);
     console.log('SQLite database ensured');
   }
 
-  private static async migrate() {
+  private static migrate() {
     console.log('Starting database migrations');
 
-    await Database.db.migrate({
-      migrationsPath: path.join(__dirname, '..', '..', 'sql', 'migrations')
+    const migrationsPath = path.join(__dirname, '..', '..', 'sql', 'migrations');
+    const migrations = readMigrations(migrationsPath);
+
+    Database.db.exec(`
+      CREATE TABLE IF NOT EXISTS migrations (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        up TEXT NOT NULL,
+        down TEXT NOT NULL
+      )
+    `);
+
+    const applied = Database.db.prepare('SELECT id, name FROM migrations ORDER BY id').all() as MigrationRecord[];
+    const byId = new Map<number, Migration>();
+    for (const migration of migrations) {
+      if (byId.has(migration.id)) throw new Error(`Duplicate migration id ${migration.id}.`);
+      byId.set(migration.id, migration);
+    }
+
+    for (const migration of applied) {
+      const file = byId.get(migration.id);
+      if (!file || file.name !== migration.name) throw new Error(`Applied migration ${migration.id} is missing or has been renamed.`);
+    }
+
+    const appliedIds = new Set(applied.map(migration => migration.id));
+    const lastAppliedId = Math.max(0, ...appliedIds);
+
+    for (const migration of migrations) {
+      if (migration.id <= lastAppliedId && !appliedIds.has(migration.id)) throw new Error(`Migration ${migration.id} is missing from the applied migration history.`);
+    }
+
+    const apply = Database.db.transaction((migration: Migration) => {
+      Database.db.exec(migration.up);
+
+      Database.db.prepare('INSERT INTO migrations (id, name, up, down) VALUES (?, ?, ?, ?)')
+        .run(migration.id, migration.name, migration.up, migration.down);
     });
+
+    for (const migration of migrations) {
+      if (appliedIds.has(migration.id)) continue;
+      apply(migration);
+    }
 
     console.log('Database migrations ran');
   }
 
   //#region WHOIS
 
-  static async getE621Ids(discordId: string): Promise<number[]> {
-    const ids = await Database.db.all<{ user_id: number }[]>('SELECT DISTINCT user_id FROM discord_names WHERE discord_id_hash = ?', Encrypter.hash(discordId));
+  static getE621Ids(discordId: string): number[] {
+    const ids = Database.db.prepare('SELECT DISTINCT user_id FROM discord_names WHERE discord_id_hash = ?').all(Encrypter.hash(discordId)) as { user_id: number }[];
 
     return ids.map(r => r.user_id);
   }
 
-  static async getDiscordIds(e621Id: string | number): Promise<string[]> {
+  static getDiscordIds(e621Id: string | number): string[] {
     // Perhaps this would be better and then we can return all the data: SELECT * FROM (SELECT * FROM discord_names WHERE user_id = ?  ORDER BY id DESC) GROUP BY discord_id;
-    const ids = await Database.db.all<{ discord_id: string }[]>('SELECT discord_id FROM discord_names WHERE user_id = ? GROUP BY discord_id_hash', e621Id);
+    const ids = Database.db.prepare('SELECT discord_id FROM discord_names WHERE user_id = ? GROUP BY discord_id_hash').all(e621Id) as { discord_id: string }[];
 
     return ids.map(r => Encrypter.decrypt(r.discord_id));
   }
 
-  static async putUser(id: number, user: { id: string, username: string }) {
-    await Database.db.run('INSERT INTO discord_names(user_id, discord_id, discord_id_hash, discord_username, discord_username_hash) VALUES (?, ?, ?, ?, ?)', id, Encrypter.encrypt(user.id), Encrypter.hash(user.id), Encrypter.encrypt(user.username), Encrypter.hash(user.username));
+  static putUser(id: number, user: { id: string, username: string }) {
+    Database.db.prepare('INSERT INTO discord_names(user_id, discord_id, discord_id_hash, discord_username, discord_username_hash) VALUES (?, ?, ?, ?, ?)').run(id, Encrypter.encrypt(user.id), Encrypter.hash(user.id), Encrypter.encrypt(user.username), Encrypter.hash(user.username));
   }
 
-  static async removeUser(id: number, discordId: string) {
-    await Database.db.run('DELETE from discord_names WHERE user_id = ? AND discord_id_hash = ?', id, Encrypter.hash(discordId));
+  static removeUser(id: number, discordId: string) {
+    Database.db.prepare('DELETE from discord_names WHERE user_id = ? AND discord_id_hash = ?').run(id, Encrypter.hash(discordId));
   }
 
   //#endregion
 
   //#region Guild Settings
 
-  static async getOrCreateSettings(guildId: string): Promise<GuildSettings> {
+  static getOrCreateSettings(guildId: string): GuildSettings {
     const localStore = this.settings.get(guildId);
     if (localStore) return localStore;
 
-    await Database.db.run('INSERT OR IGNORE INTO settings (guild_id) VALUES (?)', guildId);
-    const store = await Database.db.get<GuildSettings>('SELECT * FROM settings WHERE guild_id = ?', guildId) as GuildSettings;
+    Database.db.prepare('INSERT OR IGNORE INTO settings (guild_id) VALUES (?)').run(guildId);
+    const store = Database.db.prepare('SELECT * FROM settings WHERE guild_id = ?').get(guildId) as GuildSettings;
 
     this.settings.set(guildId, store);
     return store;
   }
 
-  static async updateSettings(guildId: string, key: Exclude<keyof GuildSettings, 'guild_id'>, value: string | null) {
-    await Database.db.run(`UPDATE settings SET ${key} = ? WHERE guild_id = ?`, value, guildId);
+  static updateSettings(guildId: string, key: Exclude<keyof GuildSettings, 'guild_id'>, value: string | null) {
+    Database.db.prepare(`UPDATE settings SET ${key} = ? WHERE guild_id = ?`).run(value, guildId);
     this.settings.delete(guildId);
   }
 
-  static async getGuildArraySetting(setting: GuildArraySetting, guildId: string): Promise<string[]> {
-    const settings = await Database.getOrCreateSettings(guildId);
+  static getGuildArraySetting(setting: GuildArraySetting, guildId: string): string[] {
+    const settings = Database.getOrCreateSettings(guildId);
 
     if (!settings[setting]) return [];
     return settings[setting].split(',');
   }
 
-  static async putGuildArraySetting(setting: GuildArraySetting, guildId: string, value: string) {
-    const values = await Database.getGuildArraySetting(setting, guildId);
+  static putGuildArraySetting(setting: GuildArraySetting, guildId: string, value: string) {
+    const values = Database.getGuildArraySetting(setting, guildId);
     if (!values.includes(value)) values.push(value);
 
-    await Database.updateSettings(guildId, setting, values.join(','));
+    Database.updateSettings(guildId, setting, values.join(','));
   }
 
-  static async removeGuildArraySetting(setting: GuildArraySetting, guildId: string, value: string): Promise<boolean> {
-    const values = await Database.getGuildArraySetting(setting, guildId);
+  static removeGuildArraySetting(setting: GuildArraySetting, guildId: string, value: string): boolean {
+    const values = Database.getGuildArraySetting(setting, guildId);
 
     const index = values.indexOf(value);
     if (index === -1) return false;
 
     values.splice(index, 1);
 
-    await Database.updateSettings(guildId, setting, values.join(','));
+    Database.updateSettings(guildId, setting, values.join(','));
     return true;
   }
 
@@ -120,14 +206,14 @@ export class Database {
 
   //#region Message Logs
 
-  static async putMessage(message: Message): Promise<boolean> {
+  static putMessage(message: Message): boolean {
     try {
       const serializedMessage = serializeMessage(message);
 
-      await Database.db.run(`
+      Database.db.prepare(`
         INSERT INTO messages (id, id_hash, author_id, author_id_hash, author_name, channel_id, attachments, stickers, content) VALUES
-        (:id, :id_hash, :author_id, :author_id_hash, :author_name, :channel_id, :attachments, :stickers, :content)
-      `, ...serializedMessage);
+        (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(...serializedMessage);
 
       return true;
     } catch (e) {
@@ -136,8 +222,8 @@ export class Database {
     }
   }
 
-  static async getMessage(id: string): Promise<LoggedMessage | null> {
-    const data = await Database.db.get<LoggedMessage>('SELECT * FROM messages WHERE id_hash = ?', Encrypter.hash(id));
+  static getMessage(id: string): LoggedMessage | null {
+    const data = Database.db.prepare('SELECT * FROM messages WHERE id_hash = ?').get(Encrypter.hash(id)) as LoggedMessage | undefined;
 
     if (!data) return null;
 
@@ -148,7 +234,7 @@ export class Database {
     let tried = 0;
     while (tried < retries) {
       tried++;
-      const message = await Database.getMessage(id);
+      const message = Database.getMessage(id);
 
       if (message) return message;
 
@@ -158,16 +244,16 @@ export class Database {
     return null;
   }
 
-  static async removeMessge(id: string) {
-    await Database.db.run('DELETE from messages WHERE id_hash = ?', Encrypter.hash(id));
+  static removeMessge(id: string) {
+    Database.db.prepare('DELETE from messages WHERE id_hash = ?').run(Encrypter.hash(id));
   }
 
-  static async pruneOldMessages() {
-    await Database.db.run('DELETE from messages WHERE datetime(timestamp) < datetime("now", "-28 days")');
+  static pruneOldMessages() {
+    Database.db.prepare("DELETE from messages WHERE datetime(timestamp) < datetime('now', '-28 days')").run();
   }
 
-  static async purgeMessagesFrom(id: string): Promise<number> {
-    const response = await Database.db.run('DELETE from messages WHERE author_id_hash = ?', Encrypter.hash(id));
+  static purgeMessagesFrom(id: string): number {
+    const response = Database.db.prepare('DELETE from messages WHERE author_id_hash = ?').run(Encrypter.hash(id));
     return response.changes ?? 0;
   }
 
@@ -175,53 +261,53 @@ export class Database {
 
   //#region Tickets
 
-  static async putTicket(ticketId: number, messageId: string) {
-    await Database.db.run('INSERT INTO tickets(id, message_id) VALUES (?, ?)', ticketId, messageId);
+  static putTicket(ticketId: number, messageId: string) {
+    Database.db.prepare('INSERT INTO tickets(id, message_id) VALUES (?, ?)').run(ticketId, messageId);
   }
 
-  static async updateTicketMessageId(ticketId: number, messageId: string) {
-    await Database.db.run('UPDATE tickets SET message_id = ? WHERE id = ?', messageId, ticketId);
+  static updateTicketMessageId(ticketId: number, messageId: string) {
+    Database.db.prepare('UPDATE tickets SET message_id = ? WHERE id = ?').run(messageId, ticketId);
   }
 
-  static async putTicketOrUpdate(ticketId: number, messageId: string) {
-    if (await Database.getTicketMessageId(ticketId)) {
-      await Database.updateTicketMessageId(ticketId, messageId);
+  static putTicketOrUpdate(ticketId: number, messageId: string) {
+    if (Database.getTicketMessageId(ticketId)) {
+      Database.updateTicketMessageId(ticketId, messageId);
     } else {
-      await Database.putTicket(ticketId, messageId);
+      Database.putTicket(ticketId, messageId);
     }
   }
 
-  static async removeTicket(ticketId: number) {
-    await Database.db.run('DELETE from tickets WHERE id = ?', ticketId);
+  static removeTicket(ticketId: number) {
+    Database.db.prepare('DELETE from tickets WHERE id = ?').run(ticketId);
   }
 
-  static async getTicketMessageId(ticketId: number): Promise<string | undefined> {
-    const ticket = await Database.db.get<Pick<TicketMessage, 'message_id'>>('SELECT message_id FROM tickets WHERE id = ?', ticketId);
+  static getTicketMessageId(ticketId: number): string | undefined {
+    const ticket = Database.db.prepare('SELECT message_id FROM tickets WHERE id = ?').get(ticketId) as Pick<TicketMessage, 'message_id'> | undefined;
     return ticket?.message_id;
   }
 
-  static async putTicketPhrase(userId: string, phrase: string) {
-    await Database.db.run('INSERT INTO ticket_phrases(user_id, user_id_hash, phrase) VALUES (?, ?, ?)', Encrypter.encrypt(userId), Encrypter.hash(userId), phrase);
+  static putTicketPhrase(userId: string, phrase: string) {
+    Database.db.prepare('INSERT INTO ticket_phrases(user_id, user_id_hash, phrase) VALUES (?, ?, ?)').run(Encrypter.encrypt(userId), Encrypter.hash(userId), phrase);
   }
 
-  static async getTicketPhrase(id: number): Promise<TicketPhrase | undefined> {
-    const data: TicketPhrase | undefined = await Database.db.get<TicketPhrase>('SELECT * FROM ticket_phrases WHERE id = ?', id);
+  static getTicketPhrase(id: number): TicketPhrase | undefined {
+    const data = Database.db.prepare('SELECT * FROM ticket_phrases WHERE id = ?').get(id) as TicketPhrase | undefined;
     return data ? {
       ...data,
       user_id: Encrypter.decrypt(data.user_id)
     } : undefined;
   }
 
-  static async removeTicketPhrase(id: number) {
-    await Database.db.run('DELETE from ticket_phrases WHERE id = ?', id);
+  static removeTicketPhrase(id: number) {
+    Database.db.prepare('DELETE from ticket_phrases WHERE id = ?').run(id);
   }
 
-  static async removeAllTicketPhrasesFor(id: string): Promise<number> {
-    return (await Database.db.run('DELETE from ticket_phrases WHERE user_id_hash = ?', Encrypter.hash(id))).changes!;
+  static removeAllTicketPhrasesFor(id: string): number {
+    return Database.db.prepare('DELETE from ticket_phrases WHERE user_id_hash = ?').run(Encrypter.hash(id)).changes;
   }
 
-  static async getTicketPhrasesFor(id: string): Promise<TicketPhrase[]> {
-    const data: TicketPhrase[] = await Database.db.all<TicketPhrase[]>('SELECT * from ticket_phrases WHERE user_id_hash = ?', Encrypter.hash(id));
+  static getTicketPhrasesFor(id: string): TicketPhrase[] {
+    const data = Database.db.prepare('SELECT * from ticket_phrases WHERE user_id_hash = ?').all(Encrypter.hash(id)) as TicketPhrase[];
     return data.map((ticketPhrase) => {
       return {
         ...ticketPhrase,
@@ -230,43 +316,41 @@ export class Database {
     });
   }
 
-  static async getAllTicketPhrases(cb: (ticketPhrase: TicketPhrase) => void) {
-    await Database.db.each<TicketPhrase>('SELECT * from ticket_phrases', (err: any, ticketPhrase: TicketPhrase) => {
-      if (err) return console.error(err);
-
+  static getAllTicketPhrases(cb: (ticketPhrase: TicketPhrase) => void) {
+    for (const ticketPhrase of Database.db.prepare('SELECT * from ticket_phrases').iterate() as IterableIterator<TicketPhrase>) {
       cb({
         ...ticketPhrase,
         user_id: Encrypter.decrypt(ticketPhrase.user_id)
       });
-    });
+    }
   }
 
   //#endregion
 
   //#region Appeals
 
-  static async putAppeal(appealId: number, messageId: string) {
-    await Database.db.run('INSERT INTO appeals(id, message_id) VALUES (?, ?)', appealId, messageId);
+  static putAppeal(appealId: number, messageId: string) {
+    Database.db.prepare('INSERT INTO appeals(id, message_id) VALUES (?, ?)').run(appealId, messageId);
   }
 
-  static async updateAppealMessageId(appealId: number, messageId: string) {
-    await Database.db.run('UPDATE appeals SET message_id = ? WHERE id = ?', messageId, appealId);
+  static updateAppealMessageId(appealId: number, messageId: string) {
+    Database.db.prepare('UPDATE appeals SET message_id = ? WHERE id = ?').run(messageId, appealId);
   }
 
-  static async putAppealOrUpdate(ticketId: number, messageId: string) {
-    if (await Database.getAppealMessageId(ticketId)) {
-      await Database.updateAppealMessageId(ticketId, messageId);
+  static putAppealOrUpdate(ticketId: number, messageId: string) {
+    if (Database.getAppealMessageId(ticketId)) {
+      Database.updateAppealMessageId(ticketId, messageId);
     } else {
-      await Database.putAppeal(ticketId, messageId);
+      Database.putAppeal(ticketId, messageId);
     }
   }
 
-  static async removeAppeal(appealId: number) {
-    await Database.db.run('DELETE from appeals WHERE id = ?', appealId);
+  static removeAppeal(appealId: number) {
+    Database.db.prepare('DELETE from appeals WHERE id = ?').run(appealId);
   }
 
-  static async getAppealMessageId(appealId: number): Promise<string | undefined> {
-    const appeal = await Database.db.get<Pick<AppealMessage, 'message_id'>>('SELECT message_id FROM appeals WHERE id = ?', appealId);
+  static getAppealMessageId(appealId: number): string | undefined {
+    const appeal = Database.db.prepare('SELECT message_id FROM appeals WHERE id = ?').get(appealId) as Pick<AppealMessage, 'message_id'> | undefined;
     return appeal?.message_id;
   }
 
@@ -274,23 +358,23 @@ export class Database {
 
   //#region Notes
 
-  static async putNote(userId: string, reason: string, modId: string) {
-    await Database.db.run('INSERT INTO notes(user_id, user_id_hash, reason, mod_id) VALUES (?, ?, ?, ?)', Encrypter.encrypt(userId), Encrypter.hash(userId), reason, Encrypter.encrypt(modId));
+  static putNote(userId: string, reason: string, modId: string) {
+    Database.db.prepare('INSERT INTO notes(user_id, user_id_hash, reason, mod_id) VALUES (?, ?, ?, ?)').run(Encrypter.encrypt(userId), Encrypter.hash(userId), reason, Encrypter.encrypt(modId));
   }
 
-  static async editNote(id: number, oldReason: string, newReason: string, modId: string) {
-    const updateResponse = await Database.db.run('UPDATE notes SET reason = ?, mod_id = ? WHERE id = ?', newReason, Encrypter.encrypt(modId), id);
+  static editNote(id: number, oldReason: string, newReason: string, modId: string) {
+    const updateResponse = Database.db.prepare('UPDATE notes SET reason = ?, mod_id = ? WHERE id = ?').run(newReason, Encrypter.encrypt(modId), id);
     if (!updateResponse.changes || updateResponse.changes === 0) throw new Error('An error occured while trying to update the note reason.');
-    const insertResponse = await Database.db.run('INSERT INTO note_edits(note_id, mod_id, previous_reason) VALUES (?, ?, ?)', id, Encrypter.encrypt(modId), oldReason);
+    const insertResponse = Database.db.prepare('INSERT INTO note_edits(note_id, mod_id, previous_reason) VALUES (?, ?, ?)').run(id, Encrypter.encrypt(modId), oldReason);
     if (!insertResponse.changes || insertResponse.changes === 0) throw new Error('An error occured while trying to insert the note edit.');
   }
 
-  static async removeNote(id: number) {
-    await Database.db.run('DELETE from notes WHERE id = ?', id);
+  static removeNote(id: number) {
+    Database.db.prepare('DELETE from notes WHERE id = ?').run(id);
   }
 
-  static async getNotes(userId: string): Promise<Note[]> {
-    const data: Note[] = await Database.db.all<Note[]>('SELECT * from notes WHERE user_id_hash = ?', Encrypter.hash(userId));
+  static getNotes(userId: string): Note[] {
+    const data = Database.db.prepare('SELECT * from notes WHERE user_id_hash = ?').all(Encrypter.hash(userId)) as Note[];
     return data.map((note) => {
       return {
         ...note,
@@ -304,20 +388,20 @@ export class Database {
 
   //#region Bans
 
-  static async putBan(userId: string, expiresAt: Date | null, fullBan = false) {
-    await Database.db.run('INSERT INTO bans(user_id, user_id_hash, expires, expires_at, full_ban) VALUES (?, ?, ?, ?, ?)', Encrypter.encrypt(userId), Encrypter.hash(userId), expiresAt != null ? 1 : 0, expiresAt, fullBan);
+  static putBan(userId: string, expiresAt: Date | null, fullBan = false) {
+    Database.db.prepare('INSERT INTO bans(user_id, user_id_hash, expires, expires_at, full_ban) VALUES (?, ?, ?, ?, ?)').run(Encrypter.encrypt(userId), Encrypter.hash(userId), expiresAt != null ? 1 : 0, expiresAt ? toSqliteDate(expiresAt) : null, Number(fullBan));
   }
 
-  static async getBan(userId: string): Promise<Ban | undefined> {
-    const data: Ban | undefined = await Database.db.get('SELECT * from bans WHERE user_id_hash = ? ORDER BY id DESC', Encrypter.hash(userId));
+  static getBan(userId: string): Ban | undefined {
+    const data = Database.db.prepare('SELECT * from bans WHERE user_id_hash = ? ORDER BY id DESC').get(Encrypter.hash(userId)) as Ban | undefined;
     return data ? {
       ...data,
       user_id: Encrypter.decrypt(data.user_id)
     } : undefined;
   }
 
-  static async getExpiredBans(date: Date): Promise<Ban[]> {
-    const data: Ban[] = await Database.db.all<Ban[]>('SELECT * from bans WHERE expires = 1 AND expires_at <= ?', date);
+  static getExpiredBans(date: Date): Ban[] {
+    const data = Database.db.prepare('SELECT * from bans WHERE expires = 1 AND expires_at <= ?').all(toSqliteDate(date)) as Ban[];
     return data.map((ban) => {
       return {
         ...ban,
@@ -326,12 +410,12 @@ export class Database {
     });
   }
 
-  static async pruneExpiredBans(date: Date) {
-    await Database.db.all<Ban[]>('DELETE from bans WHERE expires = 1 AND expires_at <= ?', date);
+  static pruneExpiredBans(date: Date) {
+    Database.db.prepare('DELETE from bans WHERE expires = 1 AND expires_at <= ?').run(toSqliteDate(date));
   }
 
-  static async removeBan(userId: string) {
-    await Database.db.run('DELETE from bans WHERE user_id_hash = ?', Encrypter.hash(userId));
+  static removeBan(userId: string) {
+    Database.db.prepare('DELETE from bans WHERE user_id_hash = ?').run(Encrypter.hash(userId));
   }
 
   //#endregion
@@ -339,25 +423,25 @@ export class Database {
   //# GitHub User Mapping
 
   // github_user_mapping
-  static async putGithubUserMapping(discordId: string, githubUsername: string): Promise<number> {
-    const response = await Database.db.run('INSERT INTO github_user_mapping(discord_id, discord_id_hash, github_username) VALUES (?, ?, ?)', Encrypter.encrypt(discordId), Encrypter.hash(discordId), githubUsername);
+  static putGithubUserMapping(discordId: string, githubUsername: string): number {
+    const response = Database.db.prepare('INSERT INTO github_user_mapping(discord_id, discord_id_hash, github_username) VALUES (?, ?, ?)').run(Encrypter.encrypt(discordId), Encrypter.hash(discordId), githubUsername);
     return response.changes ?? 0;
   }
 
-  static async getDiscordIdFromGithub(githubUsername: string): Promise<string | null> {
-    const mapping = await Database.db.get<Pick<GithubUserMapping, 'discord_id'>>('SELECT discord_id FROM github_user_mapping WHERE github_username = ?', githubUsername);
+  static getDiscordIdFromGithub(githubUsername: string): string | null {
+    const mapping = Database.db.prepare('SELECT discord_id FROM github_user_mapping WHERE github_username = ?').get(githubUsername) as Pick<GithubUserMapping, 'discord_id'> | undefined;
 
     return mapping?.discord_id ? Encrypter.decrypt(mapping.discord_id) : null;
   }
 
-  static async getGithubFromDiscordId(discordId: string): Promise<string | null> {
-    const mapping = await Database.db.get<Pick<GithubUserMapping, 'github_username'>>('SELECT github_username FROM github_user_mapping WHERE discord_id_hash = ?', Encrypter.hash(discordId));
+  static getGithubFromDiscordId(discordId: string): string | null {
+    const mapping = Database.db.prepare('SELECT github_username FROM github_user_mapping WHERE discord_id_hash = ?').get(Encrypter.hash(discordId)) as Pick<GithubUserMapping, 'github_username'> | undefined;
 
     return mapping?.github_username ?? null;
   }
 
-  static async getAllGithubUserMappings(): Promise<GithubUserMapping[]> {
-    const mappings: GithubUserMapping[] = await Database.db.all<GithubUserMapping[]>('SELECT * from github_user_mapping');
+  static getAllGithubUserMappings(): GithubUserMapping[] {
+    const mappings = Database.db.prepare('SELECT * from github_user_mapping').all() as GithubUserMapping[];
     return mappings.map((mapping) => {
       return {
         ...mapping,
@@ -366,8 +450,8 @@ export class Database {
     });
   }
 
-  static async removeGithubUserMapping(discordId: string): Promise<number> {
-    const result = await Database.db.run('DELETE FROM github_user_mapping WHERE discord_id_hash = ?', Encrypter.hash(discordId));
+  static removeGithubUserMapping(discordId: string): number {
+    const result = Database.db.prepare('DELETE FROM github_user_mapping WHERE discord_id_hash = ?').run(Encrypter.hash(discordId));
     return result.changes ?? 0;
   }
 
@@ -375,52 +459,52 @@ export class Database {
 
   //# Knowledgebase
 
-  static async addToKnowledgebase(guildId: string, name: string, content: string) {
+  static addToKnowledgebase(guildId: string, name: string, content: string) {
     if (content.length > 2000) return;
 
-    await Database.db.run('INSERT INTO knowledgebase(guild_id, name, content) VALUES (?, ?, ?)', guildId, name, content);
+    Database.db.prepare('INSERT INTO knowledgebase(guild_id, name, content) VALUES (?, ?, ?)').run(guildId, name, content);
   }
 
-  static async removeFromKnowledgebase(id: number) {
-    await Database.db.run('DELETE from knowledgebase WHERE id = ?', id);
+  static removeFromKnowledgebase(id: number) {
+    Database.db.prepare('DELETE from knowledgebase WHERE id = ?').run(id);
   }
 
-  static async editKnowledgebaseItem(id: number, content: string) {
+  static editKnowledgebaseItem(id: number, content: string) {
     if (content.length > 2000) return;
 
-    await Database.db.run('UPDATE knowledgebase SET content = ? WHERE id = ?', content, id);
+    Database.db.prepare('UPDATE knowledgebase SET content = ? WHERE id = ?').run(content, id);
   }
 
-  static async getFromKnowledgebaseByName(guildId: string, name: string): Promise<KnowledgebaseItem | undefined> {
-    return await Database.db.get<KnowledgebaseItem>('SELECT * from knowledgebase WHERE guild_id = ? AND name = ?', guildId, name);
+  static getFromKnowledgebaseByName(guildId: string, name: string): KnowledgebaseItem | undefined {
+    return Database.db.prepare('SELECT * from knowledgebase WHERE guild_id = ? AND name = ?').get(guildId, name) as KnowledgebaseItem | undefined;
   }
 
-  static async getFromKnowledgebase(id: number): Promise<KnowledgebaseItem | undefined> {
-    return await Database.db.get<KnowledgebaseItem>('SELECT * from knowledgebase WHERE id = ?', id);
+  static getFromKnowledgebase(id: number): KnowledgebaseItem | undefined {
+    return Database.db.prepare('SELECT * from knowledgebase WHERE id = ?').get(id) as KnowledgebaseItem | undefined;
   }
 
-  static async getAllKnowledgebaseItems(guildId: string): Promise<KnowledgebaseItem[]> {
-    return await Database.db.all<KnowledgebaseItem[]>('SELECT * from knowledgebase WHERE guild_id = ?', guildId);
+  static getAllKnowledgebaseItems(guildId: string): KnowledgebaseItem[] {
+    return Database.db.prepare('SELECT * from knowledgebase WHERE guild_id = ?').all(guildId) as KnowledgebaseItem[];
   }
 
   //#endregion
 
   //#region Private Help Tickets
 
-  static async createPrivateHelpTicket(userId: string, threadId: string) {
-    await Database.db.run('INSERT INTO private_help_tickets(user_id, user_id_hash, thread_id, status) VALUES (?, ?, ?, ?)', Encrypter.encrypt(userId), Encrypter.hash(userId), threadId, PrivateHelpTicketStatus.OPEN);
+  static createPrivateHelpTicket(userId: string, threadId: string) {
+    Database.db.prepare('INSERT INTO private_help_tickets(user_id, user_id_hash, thread_id, status) VALUES (?, ?, ?, ?)').run(Encrypter.encrypt(userId), Encrypter.hash(userId), threadId, PrivateHelpTicketStatus.OPEN);
   }
 
-  static async closePrivateHelpTicket(threadId: string) {
-    await Database.db.run('UPDATE private_help_tickets SET status = ? WHERE thread_id = ?', PrivateHelpTicketStatus.CLOSED, threadId);
+  static closePrivateHelpTicket(threadId: string) {
+    Database.db.prepare('UPDATE private_help_tickets SET status = ? WHERE thread_id = ?').run(PrivateHelpTicketStatus.CLOSED, threadId);
   }
 
-  static async getLatestPrivateHelpTicketBy(userId: string): Promise<PrivateHelpTicket | undefined> {
-    return await Database.db.get<PrivateHelpTicket>('SELECT * from private_help_tickets WHERE user_id_hash = ? ORDER BY timestamp DESC LIMIT 1', Encrypter.hash(userId));
+  static getLatestPrivateHelpTicketBy(userId: string): PrivateHelpTicket | undefined {
+    return Database.db.prepare('SELECT * from private_help_tickets WHERE user_id_hash = ? ORDER BY timestamp DESC LIMIT 1').get(Encrypter.hash(userId)) as PrivateHelpTicket | undefined;
   }
 
-  static async getAllOpenPrivateHelpTickets(): Promise<PrivateHelpTicket[]> {
-    const tickets: PrivateHelpTicket[] = await Database.db.all<PrivateHelpTicket[]>('SELECT * from private_help_tickets WHERE status = ?', PrivateHelpTicketStatus.OPEN);
+  static getAllOpenPrivateHelpTickets(): PrivateHelpTicket[] {
+    const tickets = Database.db.prepare('SELECT * from private_help_tickets WHERE status = ?').all(PrivateHelpTicketStatus.OPEN) as PrivateHelpTicket[];
     return tickets.map((ticket) => {
       return {
         ...ticket,
@@ -433,16 +517,15 @@ export class Database {
 
   //#region Role Buttons
 
-  static async putRoleButton(messageId: string, roleId: string) {
-    await Database.db.run('INSERT INTO role_buttons(message_id, role_id) VALUES (?, ?)', messageId, roleId);
+  static putRoleButton(messageId: string, roleId: string) {
+    Database.db.prepare('INSERT INTO role_buttons(message_id, role_id) VALUES (?, ?)').run(messageId, roleId);
   }
 
-  static async getRoleFromButton(messageId: string): Promise<string | null> {
-    const data = await Database.db.get<Pick<RoleButton, 'role_id'>>('SELECT role_id from role_buttons WHERE message_id = ?', messageId);
+  static getRoleFromButton(messageId: string): string | null {
+    const data = Database.db.prepare('SELECT role_id from role_buttons WHERE message_id = ?').get(messageId) as Pick<RoleButton, 'role_id'> | undefined;
 
     return data?.role_id ?? null;
   }
-
 
   //#endregion
 }
