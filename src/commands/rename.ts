@@ -36,12 +36,12 @@ export default {
       }
 
       const newName = interaction.options.getString('new-name', true);
-      await setChannelName(client, settings.general_chat_id, newName);
+      const channel = await setChannelName(client, interaction.guildId, settings.general_chat_id, newName);
 
       await interaction.editReply({
         embeds: [{
           ...SetSeverity('success'),
-          description: `Done! I've updated the general channel name to: **${newName}**.`,
+          description: `Done! I've updated the general channel name to: **${channel.name}**.`,
         }],
       });
     } catch (error: Error | any) {
