@@ -27,7 +27,7 @@ class AddNoteModal implements Modal<Client> {
         ],
       });
 
-      await Database.putNote(id, message, interaction.user.id);
+      Database.putNote(id, message, interaction.user.id);
       await interaction.editReply({ content: 'Note added.' });
     } catch (error: Error | any) {
       await interaction.editReply({ content: error.message }).catch(() => {});

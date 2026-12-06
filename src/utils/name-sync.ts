@@ -9,7 +9,7 @@ export async function syncName(interaction: ChatInputCommandInteraction | UserCo
     return interaction.editReply(`I am unable to set ${res} nickname as ${res} role is higher than mine.`);
   }
 
-  const availableIds = await Database.getE621Ids(interaction.user.id);
+  const availableIds = Database.getE621Ids(interaction.user.id);
 
   let e621User: E621User | null;
 

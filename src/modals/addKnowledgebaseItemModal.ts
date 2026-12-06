@@ -15,7 +15,7 @@ class AddKnowledgebaseItemModal implements Modal<Client> {
       const content = interaction.fields.getTextInputValue('content');
       if (content.length > 2000) throw new Error('Content cannot be longer than 2000 characters.');
 
-      const existing = await Database.getFromKnowledgebaseByName(interaction.guildId, name);
+      const existing = Database.getFromKnowledgebaseByName(interaction.guildId, name);
       if (existing) throw new Error(`A knowledgebase item under \`${name}\` already exists.`);
 
       await logCustomEvent(interaction.guild!, {
@@ -30,7 +30,7 @@ class AddKnowledgebaseItemModal implements Modal<Client> {
         ],
       });
 
-      await Database.addToKnowledgebase(interaction.guildId, name, content);
+      Database.addToKnowledgebase(interaction.guildId, name, content);
       await interaction.editReply({ content: `\`${name}\` has been added to the knowledgebase.` });
     } catch (error: Error | any) {
       await interaction.editReply({ content: error.message }).catch(() => {});

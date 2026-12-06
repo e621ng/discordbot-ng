@@ -112,7 +112,7 @@ async function joinGuild(code: string, userId: string, username: string): Promis
     }
 
     const id = Number(userId);
-    await Database.putUser(id, user);
+    Database.putUser(id, user);
 
     const alts = await comprehensiveAltLookupFromE621(id, null);
     if (await checkAltsForFullBans([alts])) return JoinResponse.Banned;
@@ -253,7 +253,7 @@ async function checkAltsForFullBans(altData: AltData[]): Promise<boolean> {
   for (const data of altData) {
     if (data.type === 'discord') {
       try {
-        const banData = await Database.getBan(data.thisId as string);
+        const banData = Database.getBan(data.thisId as string);
         if (banData?.full_ban) return true;
       } catch (e) {
         console.error(e);
