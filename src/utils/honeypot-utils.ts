@@ -13,8 +13,8 @@ export async function tryReportEvidence(context: Client<boolean>, guildId: strin
     const moderatorChannel = await tryFetchChannel(context, guildId, settings.moderator_channel_id);
     if (!moderatorChannel || !moderatorChannel.isSendable()) return;
 
-    message.forward(settings.moderator_channel_id);
-    moderatorChannel.send({
+    await message.forward(settings.moderator_channel_id);
+    await moderatorChannel.send({
       embeds: [{
         ...SetSeverity('success'),
         description: `<@${message.author.id}> poked the lobster!`,
