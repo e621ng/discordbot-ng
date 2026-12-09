@@ -4,7 +4,7 @@
 * Latest version of Docker ([download](https://docs.docker.com/get-docker))
 * Latest version of Docker Compose ([download](https://docs.docker.com/compose/install))
 * Git ([download](https://git-scm.com/downloads))
-* An [e621ng](https://github.com/e621ng/e621ng) instance ready to start
+* A [Glutamate](https://github.com/e621ng/glutamate) instance ready to start
 * A [discord bot application](https://discord.com/developers/applications)
 
  If you are on Windows Docker Compose is already included, you do not need to install it yourself.
@@ -29,9 +29,9 @@
 3. Enter your application's client secret (found on the `OAuth2` page of the application setup)
 4. Enter your bot's client id (application id, found on the `General Information` page of the application setup)
 5. Enter your discord guild (server) id
-6. Enter your discord joiner link secret (found in e621ng's `docker-compose.yml` file, or other environment file, it's passed as `DANBOORU_DISCORD_SECRET`. It defaults to `super_secret_for_url_discord`)
-7. e621/e926 base url can be the same in development environments, but should be your e621ng's domain. Do not add trailing slashes
-8. Enter the redis url of your e621ng instance. You may need to expose the port from docker manually in development enviornments. This can be done by adding a `ports` mapping to the `redis` service in e621ng's `docker-compose.yml` file. You should map `6379:6379`
+6. Enter your discord joiner link secret (found in glutamate's `docker-compose.yml` file, or other environment file, it's passed as `DANBOORU_DISCORD_SECRET`. It defaults to `super_secret_for_url_discord`)
+7. e621/e926 base url can be the same in development environments, but should be your glutamate's domain. Do not add trailing slashes
+8. Enter the redis url of your glutamate instance. You may need to expose the port from docker manually in development enviornments. This can be done by adding a `ports` mapping to the `redis` service in glutamate's `docker-compose.yml` file. You should map `6379:6379`
 9. Enter your desired port number. It is recommended to leave this at `8000`, if you select anything different you will need to map the correct port in `docker-compose.yml`
 
 #### Mutual TLS
@@ -46,7 +46,7 @@ Run `npm i` to install all node dependencies. This is required to start the bot.
 
 ### Starting the bot
 
-e621ng must be up for the bot to start properly and open the connection to the redis database.
+Glutamate must be up for the bot to start properly and open the connection to the redis database.
 
 #### In development
 You can use `npm run dev` to run the typescript without compiling. This will watch for changes and restart when they happen.
