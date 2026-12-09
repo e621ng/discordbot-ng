@@ -2,7 +2,7 @@ import { Client, DiscordAPIError, RESTJSONErrorCodes } from 'discord.js';
 import { config } from '../../config';
 import { Database } from '../../shared/Database';
 import { Event } from '../../types';
-import { ALLOWED_MIMETYPES, blacklistIfNecessary, calculateMD5FromURL, getE621PostByMd5, getPostUrl, md5Regex, Message, regexTesters, SetSeverity, uniqueRegexMatches } from '../../utils';
+import { ALLOWED_MIMETYPES, blacklistIfNecessary, calculateMD5FromURL, getE621PostByMd5, getPostUrl, md5Regex, Message, regexTesters, SetSeverity, tryReportEvidence, trySoftban, uniqueRegexMatches } from '../../utils';
 
 // TODO: Once commands have been converted to classes, this will receive
 // its own file and event handler to avoid blocking the main handler.
@@ -18,14 +18,15 @@ async function handleHoneypot(context: Client<boolean>, message: Message): Promi
     const immuneRoles = await Database.getGuildArraySetting('honeypot_role_ids', message.guildId);
     if (!member.bannable || immuneRoles.some(roleId => member.roles.cache.has(roleId))) return true;
 
-    // Delete messages within 30 seconds of the ban. This does an okay job at cleanup.
-    await member.ban({ reason: "Banned by Honeypot. This ban doesn't expire.", deleteMessageSeconds: 30 });
-    await Database.putBan(member.id, null);
+    // Delete messages within 15 seconds of the ban. This does an okay job at cleanup.
+    await tryReportEvidence(context, message.guildId, message.channelId, message.id);
+    await trySoftban(context, message.guildId, message.author.id, 'Triggered honeypot.', 15);
+
     return true;
   } catch (error: Error | any) {
     if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownMember) return true;
-    console.log('An error occurred while handling a honeypot action: ', error);
 
+    console.log('An error occurred while handling a honeypot action: ', error);
     if (!settings.moderator_channel_id) return true;
 
     try {
