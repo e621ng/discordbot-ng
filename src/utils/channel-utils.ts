@@ -1,4 +1,4 @@
-import { GuildBasedChannel } from 'discord.js';
+import { Client, DiscordAPIError, GuildBasedChannel, RESTJSONErrorCodes } from 'discord.js';
 import { Database } from '../shared/Database';
 
 export async function channelIsInStaffCategory(channel: GuildBasedChannel) {
@@ -25,4 +25,21 @@ export async function channelIgnoresLinks(channel: GuildBasedChannel) {
   const linkSkipChannels = await Database.getGuildArraySetting('link_skip_channels', channel.guildId);
 
   return linkSkipChannels.includes(channel.id) || channel.parentId ? linkSkipChannels.includes(channel.parentId!) : false;
+}
+
+export async function tryFetchChannel(context: Client<boolean>, guildId: string, channelId: string) {
+  try {
+    const guild = await context.guilds.fetch(guildId);
+    return await guild.channels.fetch(channelId);
+  } catch (error: Error | any) {
+    if (error instanceof DiscordAPIError) {
+      switch (error.code) {
+        case RESTJSONErrorCodes.MissingAccess: throw new Error(`I don't have permission to view the channel with ID: \`${channelId}\`.`, { cause: error });
+        case RESTJSONErrorCodes.UnknownGuild: throw new Error(`I'm unable to fetch the guild with ID: \`${guildId}\`.`, { cause: error });
+        case RESTJSONErrorCodes.UnknownChannel: throw new Error(`I'm unable to fetch the channel with ID: \`${channelId}\`.`, { cause: error });
+      }
+    }
+
+    throw error;
+  }
 }

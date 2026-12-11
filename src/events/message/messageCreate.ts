@@ -1,8 +1,8 @@
-import { Client, DiscordAPIError, RESTJSONErrorCodes } from 'discord.js';
+import { Client, DiscordAPIError, Guild, RESTJSONErrorCodes } from 'discord.js';
 import { config } from '../../config';
 import { Database } from '../../shared/Database';
 import { Event } from '../../types';
-import { ALLOWED_MIMETYPES, blacklistIfNecessary, calculateMD5FromURL, getE621PostByMd5, getPostUrl, md5Regex, Message, regexTesters, SetSeverity, uniqueRegexMatches } from '../../utils';
+import { ALLOWED_MIMETYPES, blacklistIfNecessary, calculateMD5FromURL, getE621PostByMd5, getPostUrl, md5Regex, Message, regexTesters, SetSeverity, tryFetchChannel, tryReportEvidence, trySoftban, uniqueRegexMatches } from '../../utils';
 
 // TODO: Once commands have been converted to classes, this will receive
 // its own file and event handler to avoid blocking the main handler.
@@ -12,40 +12,62 @@ async function handleHoneypot(context: Client<boolean>, message: Message): Promi
   const settings = await Database.getOrCreateSettings(message.guildId);
   if (!settings.honeypot_channel_id || message.channelId !== settings.honeypot_channel_id) return false;
 
+  let guild: Guild;
   try {
-    const guild = await context.guilds.fetch(message.guildId);
+    guild = await context.guilds.fetch(message.guildId);
     const member = await guild.members.fetch(message.author.id);
     const immuneRoles = await Database.getGuildArraySetting('honeypot_role_ids', message.guildId);
     if (!member.bannable || immuneRoles.some(roleId => member.roles.cache.has(roleId))) return true;
-
-    // Delete messages within 30 seconds of the ban. This does an okay job at cleanup.
-    await member.ban({ reason: "Banned by Honeypot. This ban doesn't expire.", deleteMessageSeconds: 30 });
-    await Database.putBan(member.id, null);
-    return true;
   } catch (error: Error | any) {
     if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownMember) return true;
-    console.log('An error occurred while handling a honeypot action: ', error);
 
-    if (!settings.moderator_channel_id) return true;
-
-    try {
-      const guild = await context.guilds.fetch(message.guildId);
-      const modChannel = await guild.channels.fetch(settings.moderator_channel_id);
-      if (!modChannel || !modChannel.isSendable()) return true;
-
-      await message.forward(modChannel.id);
-      await modChannel.send({
-        embeds: [{
-          ...SetSeverity('error'),
-          title: 'Honeypot | Error',
-          description: `I was unable to ban ${message.author}. Please review the message above in <#${settings.honeypot_channel_id}>.`,
-        }],
-      });
-    } catch (error: Error | any) {
-      console.log('An error occurred while trying to send a mod notification: ', error);
-    }
-
+    console.log('An error occurred while checking a honeypot member: ', error);
+    await notifyModerators(context, message, false, `I was unable to check ${message.author}. Please review their message in <#${settings.honeypot_channel_id}>.`);
     return true;
+  }
+
+  // Reporting is best-effort: it must happen before the ban (the ban deletes the message),
+  // but a failure here must never prevent the softban.
+  let reported = false;
+  let reportError: Error | undefined;
+  try {
+    reported = await tryReportEvidence(context, message);
+  } catch (error: Error | any) {
+    console.log('An error occurred while reporting honeypot evidence: ', error);
+    reportError = error;
+  }
+
+  try {
+    // Delete messages from the last 15 seconds. This does an okay job at cleanup.
+    await trySoftban(guild, message.author.id, 'Triggered honeypot.', 15);
+    if (reportError) await notifyModerators(context, message, reported, `I softbanned ${message.author}, but couldn't report the evidence: ${reportError.message}`);
+  } catch (error: Error | any) {
+    console.log('An error occurred while softbanning a honeypot user: ', error);
+    await notifyModerators(context, message, reported, `${error.message} Please review ${message.author}'s message in <#${settings.honeypot_channel_id}>.`);
+  }
+
+  return true;
+}
+
+/** Sends an error embed to the moderator channel, forwarding the message first if it wasn't already. */
+async function notifyModerators(context: Client<boolean>, message: Message<true>, alreadyForwarded: boolean, description: string) {
+  try {
+    const settings = await Database.getOrCreateSettings(message.guildId);
+    if (!settings.moderator_channel_id) return;
+
+    const modChannel = await tryFetchChannel(context, message.guildId, settings.moderator_channel_id);
+    if (!modChannel || !modChannel.isSendable()) return;
+
+    if (!alreadyForwarded) await message.forward(modChannel.id).catch(() => null);
+    await modChannel.send({
+      embeds: [{
+        ...SetSeverity('error'),
+        title: 'Honeypot | Error',
+        description,
+      }],
+    });
+  } catch (error: Error | any) {
+    console.log('An error occurred while trying to send a mod notification: ', error);
   }
 }
 
