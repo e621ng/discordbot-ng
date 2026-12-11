@@ -6,7 +6,7 @@ export default {
   name: 'finduser',
   data: new SlashCommandBuilder()
     .setName('finduser')
-    .setDescription("Find a user's discord account based on their e621 usernamename or id.")
+    .setDescription("Find a user's discord account based on their e621 username or id.")
     .setIntegrationTypes(ApplicationIntegrationType.GuildInstall)
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
