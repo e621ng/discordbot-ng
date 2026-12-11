@@ -39,5 +39,7 @@ export async function tryFetchChannel(context: Client<boolean>, guildId: string,
         case RESTJSONErrorCodes.UnknownChannel: throw new Error(`I'm unable to fetch the channel with ID: \`${channelId}\`.`, { cause: error });
       }
     }
+
+    throw error;
   }
 }
