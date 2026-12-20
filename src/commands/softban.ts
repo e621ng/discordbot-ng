@@ -1,5 +1,5 @@
 import { ApplicationIntegrationType, ChatInputCommandInteraction, Client, GuildMember, InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { deferInteraction } from '../utils';
+import { deferInteraction, trySoftban } from '../utils';
 
 export default {
   name: 'softban',
@@ -57,20 +57,10 @@ export default {
     }
 
     try {
-      await interaction.guild.bans.create(user, {
-        reason: (reason + ` Softban by ${interaction.user.username} (${interaction.user.id})`).trim(),
-        deleteMessageSeconds: seconds
-      });
-    } catch (e) {
+      await trySoftban(interaction.guild, user.id, (reason + ` Softban by ${interaction.user.username} (${interaction.user.id})`).trim(), seconds);
+    } catch (e: Error | any) {
       console.error(e);
-      return await interaction.editReply("Error softbanning user (couldn't ban).");
-    }
-
-    try {
-      await interaction.guild.bans.remove(user, 'User was softbanned.');
-    } catch (e) {
-      console.error(e);
-      return await interaction.editReply("Error softbanning user (couldn't remove ban).");
+      return await interaction.editReply(e.message);
     }
 
     await interaction.editReply('Softban successful');
