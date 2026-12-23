@@ -71,6 +71,7 @@ export class Database {
     console.log('Opening SQLite database');
 
     Database.db = new SQLiteDB(file);
+    Database.db.pragma('foreign_keys = OFF');
 
     console.log('SQLite database opened');
 
@@ -389,7 +390,7 @@ export class Database {
   //#region Bans
 
   static putBan(userId: string, expiresAt: Date | null, fullBan = false) {
-    Database.db.prepare('INSERT INTO bans(user_id, user_id_hash, expires, expires_at, full_ban) VALUES (?, ?, ?, ?, ?)').run(Encrypter.encrypt(userId), Encrypter.hash(userId), expiresAt != null ? 1 : 0, expiresAt ? toSqliteDate(expiresAt) : null, Number(fullBan));
+    Database.db.prepare('INSERT INTO bans(user_id, user_id_hash, expires, expires_at, full_ban) VALUES (?, ?, ?, ?, ?)').run(Encrypter.encrypt(userId), Encrypter.hash(userId), expiresAt != null ? 1 : 0, expiresAt ? expiresAt.getTime() : null, Number(fullBan));
   }
 
   static getBan(userId: string): Ban | undefined {
@@ -401,7 +402,7 @@ export class Database {
   }
 
   static getExpiredBans(date: Date): Ban[] {
-    const data = Database.db.prepare('SELECT * from bans WHERE expires = 1 AND expires_at <= ?').all(toSqliteDate(date)) as Ban[];
+    const data = Database.db.prepare('SELECT * from bans WHERE expires = 1 AND expires_at <= ?').all(date.getTime()) as Ban[];
     return data.map((ban) => {
       return {
         ...ban,
