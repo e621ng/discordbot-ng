@@ -85,7 +85,7 @@ class ClaimTicketButton implements Button<Client> {
           .setColor(oldEmbed.color);
 
         const fields = oldEmbed.fields;
-        const stopIndex = fields.findIndex(field => field.name === 'Reporter');
+        const stopIndex = fields.findIndex(f => f.name === 'Reporter');
 
         const firstFields = fields.slice(0, stopIndex + 1);
         const lastFields = fields.slice(stopIndex + 1);
@@ -106,7 +106,8 @@ class ClaimTicketButton implements Button<Client> {
         });
       }
     } catch (error: Error | any) {
-      await interaction.followUp({ flags: [MessageFlags.Ephemeral], content: error.message }).catch(() => {});
+      const method = interaction.deferred || interaction.replied ? 'followUp' : 'reply';
+      await interaction[method]({ flags: [MessageFlags.Ephemeral], content: error.message }).catch(() => {});
     }
   }
 }

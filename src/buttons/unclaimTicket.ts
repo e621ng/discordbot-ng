@@ -87,7 +87,7 @@ class UnclaimTicketButton implements Button<Client> {
           .setColor(oldEmbed.color);
 
         const fields = oldEmbed.fields;
-        fields.splice(fields.findIndex(field => field.name === 'Claimed by'), 1);
+        fields.splice(fields.findIndex(f => f.name === 'Claimed by'), 1);
 
         fields.forEach((field) => {
           newEmbed.addFields(field);
@@ -99,7 +99,8 @@ class UnclaimTicketButton implements Button<Client> {
         });
       }
     } catch (error: Error | any) {
-      await interaction.followUp({ flags: [MessageFlags.Ephemeral], content: error.message }).catch(() => {});
+      const method = interaction.deferred || interaction.replied ? 'followUp' : 'reply';
+      await interaction[method]({ flags: [MessageFlags.Ephemeral], content: error.message }).catch(() => {});
     }
   }
 }

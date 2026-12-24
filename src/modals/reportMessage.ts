@@ -51,21 +51,18 @@ class ReportMessageModal implements Modal<Client> {
         replyContent += " Could not open private help ticket since you already have one open. Staff have been notified that you'd like to have a ticket opened, and can make one for you if they deem it necessary.";
       }
 
-      const openTicketButton = createPrivateHelpTicket && !wantsTicketButCantOpen
-        ? null
-        : new ButtonBuilder()
-          .setCustomId('open-ticket-for-reported-message')
-          .setLabel('Open Private Ticket')
-          .setStyle(ButtonStyle.Primary);
+      const openTicketButton = new ButtonBuilder()
+        .setCustomId('open-ticket-for-reported-message')
+        .setLabel('Open Private Ticket')
+        .setStyle(ButtonStyle.Primary);
 
       const claimButton = new ButtonBuilder()
         .setCustomId('claim-ticket')
         .setLabel('Claim Report')
         .setStyle(ButtonStyle.Success);
+      if (createPrivateHelpTicket && !wantsTicketButCantOpen) claimButton.setDisabled(true);
 
-      const components = openTicketButton ? [openTicketButton, claimButton] : [claimButton];
-      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(components);
-
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(createPrivateHelpTicket && !wantsTicketButCantOpen ? [claimButton] : [openTicketButton, claimButton]);
       const reportMessage = await reportsChannel.send({
         embeds: [embed],
         components: [row]
@@ -85,12 +82,13 @@ class ReportMessageModal implements Modal<Client> {
             await reportMessage.edit({ embeds: [embed] });
           } else {
             replyContent += ' There was an issue opening a private help ticket, please report this to a staff member.';
-
-            await reportMessage.edit({
-              embeds: [embed],
-              components: [row]
-            });
           }
+          claimButton.setDisabled(false);
+          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(thread ? [claimButton] : [openTicketButton, claimButton]);
+          await reportMessage.edit({
+            embeds: [embed],
+            components: [row]
+          });
         }
       }
 
