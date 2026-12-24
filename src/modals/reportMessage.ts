@@ -56,11 +56,16 @@ class ReportMessageModal implements Modal<Client> {
         .setLabel('Open Private Ticket')
         .setStyle(ButtonStyle.Primary);
 
-      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(openTicketButton);
+      const claimButton = new ButtonBuilder()
+        .setCustomId('claim-ticket')
+        .setLabel('Claim Report')
+        .setStyle(ButtonStyle.Success);
+      if (createPrivateHelpTicket && !wantsTicketButCantOpen) claimButton.setDisabled(true);
 
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(createPrivateHelpTicket && !wantsTicketButCantOpen ? [claimButton] : [openTicketButton, claimButton]);
       const reportMessage = await reportsChannel.send({
         embeds: [embed],
-        components: createPrivateHelpTicket && !wantsTicketButCantOpen ? [] : [row]
+        components: [row]
       });
 
       await reportsChannel.send({ files: [new AttachmentBuilder(Buffer.from(reportedMessage.content), { name: 'message-content.txt' })] });
@@ -77,12 +82,13 @@ class ReportMessageModal implements Modal<Client> {
             await reportMessage.edit({ embeds: [embed] });
           } else {
             replyContent += ' There was an issue opening a private help ticket, please report this to a staff member.';
-
-            await reportMessage.edit({
-              embeds: [embed],
-              components: [row]
-            });
           }
+          claimButton.setDisabled(false);
+          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(thread ? [claimButton] : [openTicketButton, claimButton]);
+          await reportMessage.edit({
+            embeds: [embed],
+            components: [row]
+          });
         }
       }
 
