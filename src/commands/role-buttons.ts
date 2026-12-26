@@ -55,7 +55,7 @@ export default {
         .addComponents(button);
 
       const message = await interaction.channel.send({ components: [row], content });
-      await Database.putRoleButton(message.id, role.id);
+      Database.putRoleButton(message.id, role.id);
       interaction.reply({ flags: [MessageFlags.Ephemeral], content: 'Created role button.' });
     }
   }

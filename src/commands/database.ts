@@ -4,7 +4,7 @@ import { deferInteraction, getIdFromInput, SetSeverity } from '../utils';
 
 async function handleMessagesPurge(client: Client, interaction: ChatInputCommandInteraction): Promise<void> {
   const idToUse = getIdFromInput(interaction.options.getString('user', true));
-  const result = await Database.purgeMessagesFrom(idToUse);
+  const result = Database.purgeMessagesFrom(idToUse);
   if (result == 0) {
     await interaction.editReply({
       embeds: [{

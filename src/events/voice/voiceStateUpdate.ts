@@ -4,7 +4,7 @@ import { Event } from '../../types';
 import { CreateDefaultEmbed, SetSeverity } from '../../utils';
 
 async function getVoiceLogsChannel(guild: Guild): Promise<GuildTextBasedChannel | undefined> {
-  const settings = await Database.getOrCreateSettings(guild.id);
+  const settings = Database.getOrCreateSettings(guild.id);
   if (!settings || !settings.voice_logs_channel_id) return;
 
   const channel = await guild.channels.fetch(settings.voice_logs_channel_id);

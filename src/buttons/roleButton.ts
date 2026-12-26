@@ -10,7 +10,7 @@ class RoleButtonButton implements Button<Client> {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     try {
-      const roleId = await Database.getRoleFromButton(interaction.message.id);
+      const roleId = Database.getRoleFromButton(interaction.message.id);
       if (!roleId) throw new Error("I couldn't find an associated role ID with this button.");
 
       const guild = await context.guilds.fetch(interaction.guildId);

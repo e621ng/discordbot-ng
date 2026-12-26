@@ -21,7 +21,7 @@ class ReportMessageModal implements Modal<Client> {
 
       if (!reportedMessageChannel || !reportedMessage) throw new Error('Failed to submit report. Please report this to a staff member.');
 
-      const settings = await Database.getOrCreateSettings(interaction.guildId);
+      const settings = Database.getOrCreateSettings(interaction.guildId);
       if (!settings.moderator_channel_id) throw new Error('Report channel missing. Unable to submit report.');
 
       const reportsChannel = await interaction.guild!.channels.fetch(settings.moderator_channel_id);

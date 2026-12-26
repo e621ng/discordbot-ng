@@ -9,8 +9,7 @@ class MessageDeleteEvent implements Event<Client, 'messageDelete'> {
   async execute(context: Client<boolean>, message: Message | PartialMessage): Promise<void> {
     const loggedMessage = await Database.getMessageWithRetry(message.id);
     if (!loggedMessage) return;
-
-    await Database.removeMessge(message.id);
+    Database.removeMessage(message.id);
 
     if (message.inGuild()) await logDeletion(loggedMessage, message);
   }

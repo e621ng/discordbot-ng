@@ -12,7 +12,7 @@ export default {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageNicknames)
     .setType(ApplicationCommandType.User),
   handler: async function (client: Client, interaction: UserContextMenuCommandInteraction) {
-    const availableIds = await Database.getE621Ids(interaction.user.id);
+    const availableIds = Database.getE621Ids(interaction.user.id);
 
     const idToUse = interaction.targetUser.id;
 

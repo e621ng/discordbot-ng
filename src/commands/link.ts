@@ -18,7 +18,7 @@ async function handleLinkCreate(client: Client, interaction: ChatInputCommandInt
 
   const e621Id = interaction.options.getInteger('e621-id', true);
 
-  const existingLinks = await Database.getDiscordIds(e621Id);
+  const existingLinks = Database.getDiscordIds(e621Id);
   if (existingLinks.includes(user.id)) {
     await interaction.editReply({
       embeds: [{
@@ -30,7 +30,7 @@ async function handleLinkCreate(client: Client, interaction: ChatInputCommandInt
     return;
   }
 
-  await Database.putUser(e621Id, user);
+  Database.putUser(e621Id, user);
 
   await logCustomEvent(interaction.guild!, {
     title: 'Account Link Created',
@@ -67,7 +67,7 @@ async function handleLinkRemove(client: Client, interaction: ChatInputCommandInt
 
   const e621Id = interaction.options.getInteger('e621-id', true);
 
-  const existingLinks = await Database.getDiscordIds(e621Id);
+  const existingLinks = Database.getDiscordIds(e621Id);
   if (!existingLinks.includes(user.id)) {
     await interaction.editReply({
       embeds: [{
@@ -79,7 +79,7 @@ async function handleLinkRemove(client: Client, interaction: ChatInputCommandInt
     return;
   }
 
-  await Database.removeUser(e621Id, user.id);
+  Database.removeUser(e621Id, user.id);
 
   await logCustomEvent(interaction.guild!, {
     title: 'Account Link Removed',

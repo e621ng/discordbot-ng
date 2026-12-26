@@ -124,10 +124,10 @@ client.on('clientReady', async () => {
   await refreshCommands(client);
 
   Encrypter.initialize(config.DATABASE_SECRET!);
-  await Database.open('./data/discord-main.db');
+  Database.open('./data/discord-main.db');
   await openRedisClient(config.REDIS_URL!, client);
 
-  await initializeWebserver(client);
+  initializeWebserver(client);
 
   tasks.forEach((task) => {
     const handler = () => {

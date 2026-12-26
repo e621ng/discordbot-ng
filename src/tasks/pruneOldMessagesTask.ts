@@ -8,7 +8,7 @@ const task: Task = {
   firstRun: true,
 
   handle: async (context: Client) => {
-    await Database.pruneOldMessages();
+    Database.pruneOldMessages();
   },
 };
 

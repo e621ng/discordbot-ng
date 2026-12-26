@@ -12,7 +12,7 @@ export type AltData = {
 
 
 export async function getE621Alts(discordId: string, guild: Guild, depth = 1, ignore: number[] = []): Promise<string> {
-  const e621UserIds = await Database.getE621Ids(discordId);
+  const e621UserIds = Database.getE621Ids(discordId);
 
   const toIgnore = ignore.concat(e621UserIds);
 
@@ -32,7 +32,7 @@ export async function getE621Alts(discordId: string, guild: Guild, depth = 1, ig
 }
 
 export async function getDiscordAlts(e621Id: number, guild: Guild, depth = 1, ignore: number[] = []): Promise<string> {
-  const discordIds = await Database.getDiscordIds(e621Id);
+  const discordIds = Database.getDiscordIds(e621Id);
 
   let content = '';
 
@@ -61,7 +61,7 @@ export async function comprehensiveAltLookupFromE621(e621Id: number, guild: Guil
 }
 
 async function getE621AltData(discordId: string, guild: Guild | null, depth = 1, ignore: number[] = []): Promise<AltData> {
-  const e621UserIds = await Database.getE621Ids(discordId);
+  const e621UserIds = Database.getE621Ids(discordId);
 
   const toIgnore = ignore.concat(e621UserIds);
 
@@ -84,7 +84,7 @@ async function getE621AltData(discordId: string, guild: Guild | null, depth = 1,
 }
 
 async function getDiscordAltData(e621Id: number, guild: Guild | null, depth = 1, ignore: number[] = []): Promise<AltData> {
-  const discordIds = await Database.getDiscordIds(e621Id);
+  const discordIds = Database.getDiscordIds(e621Id);
 
   const data: AltData = { type: 'e621', thisId: e621Id, banned: await userIsBanned(e621Id), alts: [] };
 

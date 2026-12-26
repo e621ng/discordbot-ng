@@ -34,7 +34,7 @@ export function getIdFromInput(input: string): string {
 }
 
 export async function canOpenPrivateHelpTicket(id: string): Promise<boolean> {
-  const latestTicket = await Database.getLatestPrivateHelpTicketBy(id);
+  const latestTicket = Database.getLatestPrivateHelpTicketBy(id);
 
   if (latestTicket && latestTicket.status == PrivateHelpTicketStatus.OPEN && Date.now() - new Date(latestTicket.timestamp).getTime() < 8.64e+7) return false;
 

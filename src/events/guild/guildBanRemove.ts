@@ -6,7 +6,7 @@ class GuildBanRemoveEvent implements Event<Client, 'guildBanRemove'> {
   event = 'guildBanRemove' as const;
 
   async execute(context: Client<boolean>, ban: GuildBan): Promise<void> {
-    await Database.removeBan(ban.user.id);
+    Database.removeBan(ban.user.id);
   }
 }
 

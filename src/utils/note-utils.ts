@@ -11,7 +11,7 @@ function getNoteText(note: Note): string {
 }
 
 export async function getSortedNotes(userId: string): Promise<Note[]> {
-  return (await Database.getNotes(userId)).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  return (Database.getNotes(userId)).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 }
 
 export async function getNoteMessage(userId: string, page: number): Promise<MessageContent | null> {

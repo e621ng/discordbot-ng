@@ -11,7 +11,7 @@ class MessageDeleteBulkEvent implements Event<Client, 'messageDeleteBulk'> {
       const loggedMessage = await Database.getMessageWithRetry(message.id);
       if (!loggedMessage) continue;
 
-      await Database.removeMessge(message.id);
+      Database.removeMessage(message.id);
       if (message.inGuild()) await logDeletion(loggedMessage, message);
     }
   }
